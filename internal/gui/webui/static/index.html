@@ -781,6 +781,8 @@ function renderProfileRow(snap, index, list) {
     const parts = [];
     if (c.authentication && c.authentication.method) parts.push(`Authentication: ${c.authentication.method}`);
     if (c.security?.wireguard_state) parts.push(`WireGuard: ${c.security.wireguard_state}`);
+    if (c.security?.psk_origin_trust === 'pinned-inner-tls') parts.push('PSK origin: independently pinned');
+    if (c.security?.psk_origin_trust === 'outer-tls') parts.push('PSK origin: outer TLS endpoint');
     if (c.security?.psk_key_exchange_group) parts.push(c.security.psk_key_exchange_group);
     if (c.security?.compatibility_reason) parts.push(c.security.compatibility_reason);
     if (c.transport && c.transport.description) parts.push(`Transport: ${c.transport.description}`);

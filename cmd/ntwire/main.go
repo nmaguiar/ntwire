@@ -921,6 +921,7 @@ func status(args []string, u *ui.UI) {
 			if ws.Security.KeyExchangeGroup != "" {
 				kv.Add("key exchange", ws.Security.KeyExchangeGroup)
 				kv.Add("PSK source", ws.Security.Mechanism)
+				kv.Add("PSK origin trust", ws.Security.OriginTrust)
 			}
 			kv.Add("client authentication", ws.Security.Identity)
 		}
@@ -1137,7 +1138,7 @@ func connect(args []string, u *ui.UI) {
 	}
 	startupState := c.State()
 	if startupState.Security.ManagedPSKInstalled {
-		u.Info("WireGuard PSK installed from %s", startupState.Security.KeyExchangeGroup)
+		u.Info("WireGuard PSK installed from %s (%s)", startupState.Security.KeyExchangeGroup, startupState.Security.OriginTrust)
 	} else {
 		u.Info("WireGuard classical compatibility (%s)", startupState.Security.CompatibilityReason)
 	}

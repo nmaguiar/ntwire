@@ -482,6 +482,8 @@ tls:
   key_file : ""                          # PEM private key paired with cert_file; required whenever cert_file is set
   state_dir: ""                          # directory for a generated self-signed certificate and key; empty uses this YAML file's directory
   ephemeral: false                       # generate a new in-memory self-signed certificate on every start instead of persisting it in state_dir
+  # origin_cert_file: /etc/ntwire/keys/origin/origin.key.crt # required mode needs this distinct ML-DSA-65 identity
+  # origin_key_file: /etc/ntwire/keys/origin/origin.key
 
 auth:
   authorized_keys_dir : /etc/ntwire/keys  # directory of SSH public-key files; optional only when oidc.issuers is configured
@@ -1011,6 +1013,9 @@ func ParseConfig(b []byte, stateDir string) (Config, error) {
 	}
 	if (c.TLS.OriginCertFile == "") != (c.TLS.OriginKeyFile == "") {
 		return c, fmt.Errorf("configure both tls.origin_cert_file and tls.origin_key_file")
+	}
+	if c.Security.PostQuantum.Mode == "required" && c.TLS.OriginKeyFile == "" {
+		return c, fmt.Errorf("required post-quantum security needs tls.origin_cert_file and tls.origin_key_file")
 	}
 	if c.TLS.StateDir == "" {
 		c.TLS.StateDir = stateDir

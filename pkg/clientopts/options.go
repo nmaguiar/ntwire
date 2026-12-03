@@ -187,7 +187,7 @@ var registry = []Option{
 	}, {
 		Name: "post-quantum", Kind: KindString, Usage: "managed WireGuard security mode (auto, required, disabled)", Bind: []Binding{{Command: "connect"}, {Command: "list"}}, Default: strDefault(func(s client.Settings) string { return s.PostQuantumMode }), Label: "Post-quantum security mode", Group: "🔒 TLS", Widget: WidgetText, Advanced: true,
 	}, {
-		Name: "origin-pin", Kind: KindString, Usage: "independently trusted ntwire origin certificate fingerprint for TLS-terminating proxies", Bind: []Binding{{Command: "connect"}, {Command: "list"}}, Default: strDefault(func(s client.Settings) string { return s.OriginPin }), Label: "Inner origin certificate fingerprint", Group: "🔒 TLS", Widget: WidgetText, Advanced: true,
+		Name: "origin-pin", Kind: KindString, Usage: "independently verified ntwire origin certificate fingerprint (required mode)", Bind: []Binding{{Command: "connect"}, {Command: "list"}}, Default: strDefault(func(s client.Settings) string { return s.OriginPin }), Label: "Inner origin certificate fingerprint", Group: "🔒 TLS", Widget: WidgetText, Advanced: true,
 	}, {
 		Name: "companion", Kind: KindBool, Usage: "generate a standalone ML-DSA-65 companion key at -o", Bind: []Binding{{Command: "keygen"}}, GUIHidden: true,
 	}, {

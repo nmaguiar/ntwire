@@ -74,6 +74,8 @@ type Scope struct {
 	Session, Principal, Method, ClientKey, ServerKey, Lane string
 	ClientPolicy, ServerPolicy                             string
 	Capabilities                                           []string
+	// PinnedOrigin is locally verified channel metadata, outside the shared KDF.
+	PinnedOrigin bool
 }
 
 type Keys struct {
@@ -81,11 +83,13 @@ type Keys struct {
 	group                 string
 	peerIdentityAlgorithm string
 	at                    time.Time
+	pinnedOrigin          bool
 }
 
 func (k *Keys) PeerIdentityAlgorithm() string { return k.peerIdentityAlgorithm }
 func (k *Keys) Group() string                 { return k.group }
 func (k *Keys) EstablishedAt() time.Time      { return k.at }
+func (k *Keys) PinnedOrigin() bool            { return k.pinnedOrigin }
 
 const MaxKeyAge = 1 * time.Hour
 
@@ -115,7 +119,7 @@ func Establish(cs *tls.ConnectionState, s Scope) (*Keys, string, error) {
 		return nil, "", err
 	}
 	defer clear(proof)
-	keys := &Keys{root: [32]byte(b), group: cs.CurveID.String(), at: time.Now()}
+	keys := &Keys{root: [32]byte(b), group: cs.CurveID.String(), at: time.Now(), pinnedOrigin: s.PinnedOrigin}
 	if len(cs.PeerCertificates) != 0 {
 		keys.peerIdentityAlgorithm = cs.PeerCertificates[0].PublicKeyAlgorithm.String()
 	}

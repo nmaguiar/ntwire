@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -51,7 +52,7 @@ func benchmarkAdaptiveWSS(b *testing.B, lanes, flows, payloadBytes int, security
 		mode := securityMode[0]
 		cfg.TLS.Ephemeral = true
 		cfg.Security.PostQuantum.Mode = mode
-		configure = append(configure, func(o *Options) { o.PostQuantumMode = mode })
+		configure = append(configure, benchmarkOrigin(b, &cfg, mode))
 	}
 	c, _ := connectMultiLaneFixture(b, f, cfg, configure...)
 	if len(securityMode) != 0 && c.State().Security.ManagedPSKInstalled != (securityMode[0] == "required") {
@@ -124,13 +125,14 @@ func benchmarkAdaptiveWSS(b *testing.B, lanes, flows, payloadBytes int, security
 // BenchmarkManagedReauthentication records time to replace authorization and
 // time until the first application byte returns on the replacement tunnel.
 func BenchmarkManagedReauthentication(b *testing.B) {
-	for _, mode := range []string{"disabled", "required"} {
+	for _, mode := range []string{"disabled", "auto", "required"} {
 		b.Run(mode, func(b *testing.B) {
 			f := newReconnectFixture(b)
 			cfg := f.serverConfig("100.77.4.0/24", 18250, true, server.TransportConfig{Adaptive: true})
 			cfg.TLS.Ephemeral = true
 			cfg.Security.PostQuantum.Mode = mode
-			c, _ := connectMultiLaneFixture(b, f, cfg, func(o *Options) { o.PostQuantumMode = mode })
+			configure := benchmarkOrigin(b, &cfg, mode)
+			c, _ := connectMultiLaneFixture(b, f, cfg, configure)
 			var reconnect, firstByte time.Duration
 			for b.Loop() {
 				start := time.Now()
@@ -158,4 +160,19 @@ func BenchmarkManagedReauthentication(b *testing.B) {
 			b.ReportMetric(float64(firstByte.Microseconds())/float64(b.N), "us/first-byte")
 		})
 	}
+}
+
+func benchmarkOrigin(b *testing.B, cfg *server.Config, mode string) func(*Options) {
+	b.Helper()
+	pin := ""
+	if mode == "required" {
+		cfg.TLS.OriginKeyFile = filepath.Join(b.TempDir(), "origin.key")
+		var err error
+		pin, err = server.GenerateOriginIdentity(cfg.TLS.OriginKeyFile)
+		if err != nil {
+			b.Fatal(err)
+		}
+		cfg.TLS.OriginCertFile = cfg.TLS.OriginKeyFile + ".crt"
+	}
+	return func(o *Options) { o.PostQuantumMode, o.OriginPin = mode, pin }
 }

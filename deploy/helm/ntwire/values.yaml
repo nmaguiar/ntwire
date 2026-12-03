@@ -100,6 +100,7 @@ server:
   config:
     # Upgraded images default to auto. Explicit enforcement is optional.
     # security: {post_quantum: {mode: required}}
+    # Required mode also needs tls.origin_cert_file and tls.origin_key_file on a separate mount.
     listen:
       https: ":8443"
       wireguard: ":51820"

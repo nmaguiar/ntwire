@@ -19,6 +19,13 @@ const managedOIDCPath = "/v1/auth/pq/oidc"
 // Verify possession of the actual request connection's exporter before
 // dispatching to the ordinary authentication and authorization handlers.
 func (s *Server) managedAuth(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	required := s.Config.Security.PostQuantum.Mode == "required"
+	s.mu.Unlock()
+	if required && !authenticatedInnerOrigin(r) {
+		fail(w, 403, "pq_origin_required", "managed authentication requires the pinned inner origin channel")
+		return
+	}
 	if !s.allowSource(r.RemoteAddr) {
 		fail(w, 429, protocol.ErrorRateLimited, "too many authentication attempts")
 		return

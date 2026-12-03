@@ -11,6 +11,12 @@ import (
 	"golang.org/x/net/http2"
 )
 
+type innerOriginContextKey struct{}
+
+func authenticatedInnerOrigin(r *http.Request) bool {
+	return r.Context().Value(innerOriginContextKey{}) == true
+}
+
 // Only discovery and managed authentication are reachable over an inner
 // channel. It has a bounded lifetime independent of a WireGuard session.
 func (s *Server) innerControl(w http.ResponseWriter, r *http.Request) {
@@ -56,7 +62,8 @@ func (s *Server) innerControl(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if req.Method == "POST" && managedPath(req.URL.Path) {
-			s.managedAuth(out, req)
+			ctx := context.WithValue(req.Context(), innerOriginContextKey{}, true)
+			s.managedAuth(out, req.WithContext(ctx))
 			return
 		}
 		http.NotFound(out, req)

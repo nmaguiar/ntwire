@@ -55,22 +55,9 @@ func hasManagedFloor(path string) (bool, error) {
 // A tightened property can be added once. A hard link publishes a fully
 // written value without replacing one concurrently installed by another client.
 func enforceFloorProperty(dir, name, value string, persist bool) error {
-	path := filepath.Join(dir, name)
-	st, err := os.Lstat(path)
+	existing, err := readFloorProperty(dir, name)
 	if err == nil {
-		if !st.Mode().IsRegular() || st.Size() > 256 {
-			return errors.New("invalid remembered security property")
-		}
-		f, err := os.Open(path)
-		if err != nil {
-			return err
-		}
-		existing, err := io.ReadAll(io.LimitReader(f, 257))
-		f.Close()
-		if err != nil {
-			return err
-		}
-		if string(existing) != value {
+		if existing != value {
 			return fmt.Errorf("remembered %s requirement changed; review the origin security policy", name)
 		}
 		return nil
@@ -81,6 +68,7 @@ func enforceFloorProperty(dir, name, value string, persist bool) error {
 	if !persist || value == "" {
 		return nil
 	}
+	path := filepath.Join(dir, name)
 	f, err := os.CreateTemp(dir, ".policy-*")
 	if err != nil {
 		return err
@@ -103,6 +91,30 @@ func enforceFloorProperty(dir, name, value string, persist bool) error {
 		return enforceFloorProperty(dir, name, value, false)
 	}
 	return nil
+}
+
+func readFloorProperty(dir, name string) (string, error) {
+	path := filepath.Join(dir, name)
+	st, err := os.Lstat(path)
+	if err != nil {
+		return "", err
+	}
+	if !st.Mode().IsRegular() || st.Size() > 256 {
+		return "", errors.New("invalid remembered security property")
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, 257))
+	if err != nil {
+		return "", err
+	}
+	if len(b) == 0 || len(b) > 256 {
+		return "", errors.New("invalid remembered security property")
+	}
+	return string(b), nil
 }
 
 // A deployed trust file may be a read-only Secret or ConfigMap. Keep the
@@ -137,6 +149,23 @@ func (f managedFloors) established() (bool, error) {
 		seen = seen || exists
 	}
 	return seen, nil
+}
+
+func (f managedFloors) originPin(configured string) (string, error) {
+	for _, dir := range f {
+		pin, err := readFloorProperty(dir, "origin-pin")
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		if configured != "" && configured != pin {
+			return "", errors.New("remembered origin-pin requirement changed; review the origin security policy")
+		}
+		configured = pin
+	}
+	return configured, nil
 }
 
 func (f managedFloors) check(name, value string) error {

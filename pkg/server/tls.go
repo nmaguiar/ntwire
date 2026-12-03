@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -10,6 +11,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/base64"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"log/slog"
 	"math/big"
@@ -41,7 +43,9 @@ func NewTLSManager(c Config) (*TLSManager, error) {
 		if err != nil {
 			return nil, err
 		}
-		m.cert.Store(&certificateSet{outer: &pair, inner: inner})
+		if err := m.setCertificates(&certificateSet{outer: &pair, inner: inner}, c.Security.PostQuantum.Mode == "required"); err != nil {
+			return nil, err
+		}
 		return m, nil
 	}
 	m.selfSigned = true
@@ -58,7 +62,9 @@ func NewTLSManager(c Config) (*TLSManager, error) {
 	if err != nil {
 		return nil, err
 	}
-	m.cert.Store(&certificateSet{outer: &pair, inner: inner})
+	if err := m.setCertificates(&certificateSet{outer: &pair, inner: inner}, c.Security.PostQuantum.Mode == "required"); err != nil {
+		return nil, err
+	}
 	return m, nil
 }
 
@@ -70,12 +76,49 @@ func (m *TLSManager) getCertificate(*tls.ClientHelloInfo) (*tls.Certificate, err
 }
 func (m *TLSManager) innerCertificate(*tls.ClientHelloInfo) (*tls.Certificate, error) {
 	set := m.cert.Load()
-	if set.inner != nil {
-		return set.inner, nil
+	if err := set.validateOrigin(); err != nil {
+		return nil, err
 	}
-	return set.outer, nil
+	return set.inner, nil
 }
+
+func (set *certificateSet) validateOrigin() error {
+	if set.inner == nil {
+		return errors.New("independent origin requires tls.origin_cert_file and tls.origin_key_file")
+	}
+	origin, err := x509.ParseCertificate(set.inner.Certificate[0])
+	if err != nil {
+		return err
+	}
+	outer, err := x509.ParseCertificate(set.outer.Certificate[0])
+	if err != nil {
+		return err
+	}
+	if bytes.Equal(origin.RawSubjectPublicKeyInfo, outer.RawSubjectPublicKeyInfo) {
+		return errors.New("inner origin and outer TLS must use distinct keys")
+	}
+	now := time.Now()
+	if now.Before(origin.NotBefore) || now.After(origin.NotAfter) {
+		return errors.New("inner origin TLS certificate is outside its validity interval")
+	}
+	return nil
+}
+
+func (m *TLSManager) setCertificates(set *certificateSet, required bool) error {
+	if required || set.inner != nil {
+		if err := set.validateOrigin(); err != nil {
+			return err
+		}
+	}
+	m.cert.Store(set)
+	return nil
+}
+
 func (m *TLSManager) Reload() error {
+	return m.reload(false)
+}
+
+func (m *TLSManager) reload(required bool) error {
 	inner, err := m.loadOrigin()
 	if err != nil {
 		return err
@@ -88,8 +131,7 @@ func (m *TLSManager) Reload() error {
 		}
 		outer = &pair
 	}
-	m.cert.Store(&certificateSet{outer: outer, inner: inner})
-	return nil
+	return m.setCertificates(&certificateSet{outer: outer, inner: inner}, required)
 }
 func (m *TLSManager) Fingerprint() string { return certPin(m.cert.Load().outer) }
 func certPin(pair *tls.Certificate) string {

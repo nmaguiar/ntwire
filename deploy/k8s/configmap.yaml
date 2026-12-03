@@ -6,6 +6,7 @@ data:
     listen: {https: ":8443", wireguard: ":51820"}
     # For upgraded images that require a managed WireGuard PSK:
     # security: {post_quantum: {mode: required}}
+    # Required mode also needs tls.origin_cert_file and tls.origin_key_file on a separate mount.
     auth:
       authorized_keys_dir: /etc/ntwire/keys
       session_ttl: 15m

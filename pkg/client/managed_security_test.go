@@ -22,12 +22,11 @@ import (
 )
 
 func TestManagedWireGuardThroughOriginAndIngress(t *testing.T) {
-	for _, proxied := range []bool{false, true} {
-		name := "direct"
-		if proxied {
-			name = "terminating_ingress"
-		}
-		t.Run(name, func(t *testing.T) {
+	for _, tc := range []struct {
+		name, mode string
+		proxied    bool
+	}{{"direct_auto", "auto", false}, {"direct_required", "required", false}, {"terminating_ingress", "required", true}} {
+		t.Run(tc.name, func(t *testing.T) {
 			f := newReconnectFixture(t)
 			cfg := f.serverConfig("100.77.9.0/24", 18320, true, server.TransportConfig{Adaptive: true, AdaptiveMaxLanes: 2})
 			cfg.Auth.MaxSessionsPerKey = 1
@@ -47,7 +46,7 @@ func TestManagedWireGuardThroughOriginAndIngress(t *testing.T) {
 			cfg.Auth.CompanionKeys = map[string]string{sshkey.Fingerprint(key): pub}
 			cfg.Auth.RequireHybridSSH = true
 			originPin := ""
-			if proxied {
+			if tc.mode == "required" {
 				cfg.TLS.OriginKeyFile = filepath.Join(f.dir, "origin.key")
 				originPin, err = server.GenerateOriginIdentity(cfg.TLS.OriginKeyFile)
 				if err != nil {
@@ -56,7 +55,7 @@ func TestManagedWireGuardThroughOriginAndIngress(t *testing.T) {
 				cfg.TLS.OriginCertFile = cfg.TLS.OriginKeyFile + ".crt"
 			}
 			cfg.TLS.Ephemeral = true
-			cfg.Security.PostQuantum.Mode = "required"
+			cfg.Security.PostQuantum.Mode = tc.mode
 			manager, err := server.NewTLSManager(cfg)
 			if err != nil {
 				t.Fatal(err)
@@ -68,8 +67,12 @@ func TestManagedWireGuardThroughOriginAndIngress(t *testing.T) {
 			}
 			t.Cleanup(s.Close)
 			var loseConfirmation atomic.Bool
+			var discoveryRequests atomic.Int64
 			handler := s.Handler()
 			h := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/v1/info" {
+					discoveryRequests.Add(1)
+				}
 				if r.URL.Path == "/v1/auth/pq/ssh" && loseConfirmation.Swap(false) {
 					committed := httptest.NewRecorder()
 					handler.ServeHTTP(committed, r)
@@ -90,7 +93,7 @@ func TestManagedWireGuardThroughOriginAndIngress(t *testing.T) {
 			h.EnableHTTP2 = true
 			h.StartTLS()
 			t.Cleanup(h.Close)
-			if proxied {
+			if tc.proxied {
 				target, _ := url.Parse(h.URL)
 				reverse := httputil.NewSingleHostReverseProxy(target)
 				reverse.Transport = h.Client().Transport
@@ -104,7 +107,26 @@ func TestManagedWireGuardThroughOriginAndIngress(t *testing.T) {
 			if err := os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: h.Certificate().Raw}), 0600); err != nil {
 				t.Fatal(err)
 			}
-			o := Options{CompanionKeyFile: companion, CAFile: ca, OriginPin: originPin, PostQuantumMode: "required", AdaptiveCarrier: true, NoDirectUpgrade: true, NoWebUI: true, NoSystemProxy: true, KnownServersFile: filepath.Join(f.dir, "known"), StatusFile: filepath.Join(f.dir, "status"), renewInterval: time.Hour, Logger: slog.New(slog.DiscardHandler)}
+			o := Options{CompanionKeyFile: companion, CAFile: ca, OriginPin: originPin, PostQuantumMode: tc.mode, AdaptiveCarrier: true, NoDirectUpgrade: true, NoWebUI: true, NoSystemProxy: true, KnownServersFile: filepath.Join(f.dir, "known"), StatusFile: filepath.Join(f.dir, "status"), renewInterval: time.Hour, Logger: slog.New(slog.DiscardHandler)}
+			if originPin != "" {
+				missing := o
+				missing.OriginPin = ""
+				_, err := ConnectWithOptions(h.URL, f.key, protocol.ClientInfo{}, missing)
+				if err == nil || !strings.Contains(err.Error(), "independently verified --origin-pin") {
+					t.Fatalf("required client accepted an outer origin advertisement: %v", err)
+				}
+				if discoveryRequests.Load() != 0 {
+					t.Fatal("required client consulted unpinned discovery")
+				}
+				direct, err := h.Client().Post(h.URL+"/v1/auth/pq/ssh", "application/json", strings.NewReader("{}"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				direct.Body.Close()
+				if direct.StatusCode != http.StatusForbidden {
+					t.Fatalf("direct managed authentication returned %d", direct.StatusCode)
+				}
+			}
 			c, err := ConnectWithOptions(h.URL, f.key, protocol.ClientInfo{}, o)
 			if err != nil {
 				t.Fatal(err)
@@ -112,6 +134,18 @@ func TestManagedWireGuardThroughOriginAndIngress(t *testing.T) {
 			t.Cleanup(c.Close)
 			if c.Response.VerifiedCompanion == "" || !c.State().Security.ManagedPSKInstalled {
 				t.Fatal("missing installed parent PSK")
+			}
+			wantTrust := "outer-tls"
+			if originPin != "" {
+				wantTrust = "pinned-inner-tls"
+				remembered := o
+				remembered.OriginPin, remembered.QueryOnly = "", true
+				if _, err := authenticateAny(c.http, h.URL, f.key, protocol.ClientInfo{}, c.Stack.PublicKey(), remembered, "ssh", ""); err != nil {
+					t.Fatalf("previously verified pin could not be reused: %v", err)
+				}
+			}
+			if got := c.State().Security.OriginTrust; got != wantTrust {
+				t.Fatalf("origin trust = %q, want %q", got, wantTrust)
 			}
 			tcp := dialLaneTest(t, "tcp", c.LocalAddresses[0])
 			echoLaneTest(t, tcp, "parent")
@@ -139,7 +173,7 @@ func TestManagedWireGuardThroughOriginAndIngress(t *testing.T) {
 				t.Fatal(err)
 			}
 			echoLaneTest(t, childTCP, "renewed child")
-			if !proxied {
+			if tc.mode == "auto" {
 				loseConfirmation.Store(true)
 				if err := c.reconnect(); err == nil {
 					t.Fatal("accepted a replacement without server confirmation")
@@ -150,7 +184,7 @@ func TestManagedWireGuardThroughOriginAndIngress(t *testing.T) {
 			}
 			tcp = dialLaneTest(t, "tcp", c.LocalAddresses[0])
 			echoLaneTest(t, tcp, "fresh session")
-			if proxied {
+			if originPin != "" {
 				o.OriginPin = "SHA256:incorrect"
 				o.KnownServersFile = filepath.Join(f.dir, "first-contact")
 				if extra, err := ConnectWithOptions(h.URL, f.key, protocol.ClientInfo{}, o); err == nil {
@@ -158,11 +192,13 @@ func TestManagedWireGuardThroughOriginAndIngress(t *testing.T) {
 					t.Fatal("wrong origin pin accepted")
 				}
 			}
-			o.PostQuantumMode = "disabled"
 			o.OriginPin = ""
-			if extra, err := ConnectWithOptions(h.URL, f.key, protocol.ClientInfo{}, o); err == nil {
-				extra.Close()
-				t.Fatal("required server accepted a disabled client")
+			if tc.mode == "required" {
+				o.PostQuantumMode = "disabled"
+				if extra, err := ConnectWithOptions(h.URL, f.key, protocol.ClientInfo{}, o); err == nil {
+					extra.Close()
+					t.Fatal("required server accepted a disabled client")
+				}
 			}
 			cfg.Security.PostQuantum.Mode = "disabled"
 			s.Reload(cfg)
@@ -196,6 +232,30 @@ func TestManagedFloorNormalizesAuthority(t *testing.T) {
 	if retained, err := hasManagedFloor(b); err != nil || !retained {
 		t.Fatal("floor not retained")
 	}
+}
+
+func TestManagedOIDCWithRequiredOrigin(t *testing.T) {
+	f := newReconnectFixture(t)
+	idp := newFakeIdP(t, "alice@corp.com")
+	cfg := f.serverConfig("100.77.9.0/24", 18320, true, server.TransportConfig{Adaptive: true})
+	cfg.Auth.OIDC.Issuers = []server.OIDCIssuerConfig{{Name: "test", Issuer: idp.server.URL, ClientID: "client-1"}}
+	cfg.Security.PostQuantum.Mode = "required"
+	cfg.TLS.Ephemeral = true
+	cfg.TLS.OriginKeyFile = filepath.Join(f.dir, "origin.key")
+	pin, err := server.GenerateOriginIdentity(cfg.TLS.OriginKeyFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.TLS.OriginCertFile = cfg.TLS.OriginKeyFile + ".crt"
+	c, _ := connectMultiLaneFixture(t, f, cfg, func(o *Options) {
+		o.PostQuantumMode, o.OriginPin = "required", pin
+		o.SSO, o.NoBrowser, o.TokenCacheFile = true, true, filepath.Join(f.dir, "tokens")
+	})
+	if security := c.State().Security; security.Identity != "oidc" || security.OriginTrust != "pinned-inner-tls" {
+		t.Fatalf("unexpected OIDC security state: %+v", security)
+	}
+	conn := dialLaneTest(t, "tcp", c.LocalAddresses[0])
+	echoLaneTest(t, conn, "OIDC through pinned origin")
 }
 
 func TestRememberedOriginPinAndReset(t *testing.T) {

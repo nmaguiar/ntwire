@@ -106,6 +106,17 @@ def exercise(root, server, client, mode, target, relay=None, expect_rejection=Fa
         }
         if relay:
             cfg["relay"] = relay_config(stack, root, relay, tls, origin)
+        if mode == "required":
+            # The upgraded client has a real independent pin in both cases.
+            origin_key = root / "origin.key"
+            origin_cert = root / "origin.key.crt"
+            origin_key.unlink(missing_ok=True)
+            origin_cert.unlink(missing_ok=True)
+            pin = subprocess.check_output(
+                [client / "ntwire-server", "-generate-pq-origin", origin_key], text=True,
+            ).strip()
+            if not expect_rejection:
+                tls.update(origin_key_file=str(origin_key), origin_cert_file=str(origin_cert))
         path = root / "server.yaml"
         path.write_text(json.dumps(cfg))
         srv = start(stack, [server / "ntwire-server", "-config", path])
@@ -117,12 +128,14 @@ def exercise(root, server, client, mode, target, relay=None, expect_rejection=Fa
         ]
         if mode:
             args += ["--post-quantum", mode]
+        if mode == "required":
+            args += ["--origin-pin", pin]
         args.append(f"https://127.0.0.1:{origin}")
         cli = start(stack, args, subprocess.PIPE)
         stack.callback(cli.stderr.close)
         if expect_rejection:
             _, err = cli.communicate(timeout=10)
-            if cli.returncode == 0 or b"hybrid WireGuard establishment unavailable" not in err:
+            if cli.returncode == 0 or (b"404" not in err and b"websocket" not in err.lower()):
                 raise RuntimeError("required mode failed to reject the legacy server as expected")
             return
         payload = b"ntwire mixed-version echo"

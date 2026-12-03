@@ -52,6 +52,14 @@ New and upgraded configurations default to `auto`. Existing native peers can con
 
 ## Performance measurements
 
+The measurements below predate mandatory pinned inner TLS in `required` mode.
+A follow-up on Darwin arm64 (Apple M2 Pro, three sets of four loopback
+reconnects) measured median mean reauthentication and time to first echo at
+3.37 and 5.74 ms with protection disabled, 5.01 and 7.56 ms with outer TLS
+in `auto`, and 14.10 and 16.66 ms with a pinned origin in `required`.
+A longer burst hit the existing inner channel rate limit. These measurements
+do not establish remote setup times or release-wide performance.
+
 The steady-state benchmark warmed eight persistent TCP echo streams on a single userspace WSS lane. Each iteration validated 64 KiB per flow, measured in one direction. macOS used five samples per setting on an Apple M2 Pro. The Linux arm64 Docker VM used six interleaved samples per setting, three fixed vCPUs and all six orderings of baseline, disabled and required. Both are local loopback environments with other activity on the physical host. The baseline uses the unchanged repository's equivalent one-lane fan-out fixture. Disabled and required use the same new fixture and assert the installed-PSK state before timing.
 
 | Environment | Setting | Median MB/s | Range MB/s |

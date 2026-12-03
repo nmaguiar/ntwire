@@ -54,6 +54,12 @@ func TestKernelAcceleration_HybridPeerIsolation(t *testing.T) {
 	s.Config.Transport.Adaptive = true
 	s.Config.TLS.Ephemeral = true
 	s.Config.Security.PostQuantum.Mode = "required"
+	s.Config.TLS.OriginKeyFile = filepath.Join(t.TempDir(), "origin.key")
+	pin, err := GenerateOriginIdentity(s.Config.TLS.OriginKeyFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Config.TLS.OriginCertFile = s.Config.TLS.OriginKeyFile + ".crt"
 	s.Config.Acceleration.AllowAuto = true
 	manager, err := NewTLSManager(s.Config)
 	if err != nil {
@@ -85,7 +91,7 @@ func TestKernelAcceleration_HybridPeerIsolation(t *testing.T) {
 	}
 	for _, adaptive := range []bool{false, true} {
 		connected, err := client.ConnectWithOptions(h.URL, identity, protocol.ClientInfo{}, client.Options{
-			CAFile: ca, PostQuantumMode: "required", KnownServersFile: filepath.Join(t.TempDir(), "known"), AdaptiveCarrier: adaptive, UseWebSocket: !adaptive, NoWebUI: true,
+			CAFile: ca, OriginPin: pin, PostQuantumMode: "required", KnownServersFile: filepath.Join(t.TempDir(), "known"), AdaptiveCarrier: adaptive, UseWebSocket: !adaptive, NoWebUI: true,
 			NoSystemProxy: true, NoBrowser: true, IPVersion: "4",
 			StatusFile: filepath.Join(t.TempDir(), "status.json"),
 		})

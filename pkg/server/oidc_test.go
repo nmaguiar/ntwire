@@ -261,7 +261,7 @@ func TestManagedOIDCIssuerAndSessionConfirmation(t *testing.T) {
 	cfg.Auth.OIDC.Issuers = []OIDCIssuerConfig{{Name: "test", Issuer: idp.server.URL, ClientID: "client-1"}}
 	cfg.Network.TunnelCIDR = "100.83.0.0/24"
 	cfg.Listen.WireGuard = "127.0.0.1:0"
-	cfg.Security.PostQuantum.Mode = "required"
+	cfg.Security.PostQuantum.Mode = "auto"
 	cfg.Tunnels = []TunnelConfig{{Name: "reports", Target: "127.0.0.1:8080", VirtualPort: 18081, Allow: []string{"alice@corp.com"}}}
 	s := New(cfg, nil)
 	if err := s.StartUserspaceDataPlane(); err != nil {
@@ -282,7 +282,7 @@ func TestManagedOIDCIssuerAndSessionConfirmation(t *testing.T) {
 		t.Fatal(err)
 	}
 	body, err := json.Marshal(protocol.OIDCAuthRequest{
-		Version: protocol.Version, SecurityPolicy: "required", Timestamp: time.Now().UTC().Format(time.RFC3339),
+		Version: protocol.Version, SecurityPolicy: "auto", Timestamp: time.Now().UTC().Format(time.RFC3339),
 		WireGuardPublicKey: peer.Public, IssuerName: "test", IDToken: idp.token(t, map[string]any{"sub": "user1", "aud": "client-1", "email": "alice@corp.com", "email_verified": true}),
 	})
 	if err != nil {
@@ -313,7 +313,7 @@ func TestManagedOIDCIssuerAndSessionConfirmation(t *testing.T) {
 		t.Fatal("missing OIDC grant or protected session")
 	}
 	principal := principalBinding(sessionRequest{Method: "oidc", OIDCIssuer: idp.server.URL, OIDCSubject: "user1"})
-	_, confirmation, err := pqsession.Establish(res.TLS, pqsession.Scope{ClientPolicy: "required", ServerPolicy: "required", Session: out.SessionID, Principal: principal, Method: "oidc", ClientKey: peer.Public, ServerKey: out.ServerPublicKey, Lane: "parent", Capabilities: out.TransportCapabilities})
+	_, confirmation, err := pqsession.Establish(res.TLS, pqsession.Scope{ClientPolicy: "auto", ServerPolicy: "auto", Session: out.SessionID, Principal: principal, Method: "oidc", ClientKey: peer.Public, ServerKey: out.ServerPublicKey, Lane: "parent", Capabilities: out.TransportCapabilities})
 	if err != nil || confirmation != out.ManagedSecurity.Confirmation {
 		t.Fatal("confirmation failed for verified issuer and subject")
 	}

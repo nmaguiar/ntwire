@@ -795,6 +795,11 @@ type sessionRequest struct {
 func (s *Server) establishSession(w http.ResponseWriter, r *http.Request, req sessionRequest, grants []TunnelConfig) bool {
 	protected := managedPath(r.URL.Path)
 	mode := s.Config.Security.PostQuantum.Mode
+	inner := authenticatedInnerOrigin(r)
+	if protected && !inner && (mode == "required" || req.SecurityPolicy == "required") {
+		fail(w, 403, "pq_origin_required", "managed authentication requires the pinned inner origin channel")
+		return false
+	}
 	if !req.QueryOnly && ((mode == "required" && !protected) || (mode == "disabled" && protected)) {
 		s.observe("pq_policy_rejected", req.Method)
 		fail(w, 403, "pq_policy", "authentication does not satisfy server post-quantum policy")
@@ -910,7 +915,7 @@ func (s *Server) establishSession(w http.ResponseWriter, r *http.Request, req se
 			sessionID = token()
 			principal := principalBinding(req)
 			var proof string
-			managed, proof, err = pqsession.Establish(r.TLS, pqsession.Scope{ClientPolicy: req.SecurityPolicy, ServerPolicy: pqsession.EffectivePolicy(mode), Session: sessionID, Principal: principal, Method: req.Method, ClientKey: canonical, ServerKey: serverKey, Lane: lane, Capabilities: caps})
+			managed, proof, err = pqsession.Establish(r.TLS, pqsession.Scope{ClientPolicy: req.SecurityPolicy, ServerPolicy: pqsession.EffectivePolicy(mode), Session: sessionID, Principal: principal, Method: req.Method, ClientKey: canonical, ServerKey: serverKey, Lane: lane, Capabilities: caps, PinnedOrigin: inner})
 			if err == nil {
 				peerPSK, err = managed.Peer(lane, canonical)
 			}
@@ -1541,6 +1546,10 @@ func (s *Server) authorize(r *http.Request, ac authContext, info protocol.Client
 // are likewise restart-only; transport.promotion applies to sessions
 // created after the reload.
 func (s *Server) Reload(c Config) {
+	s.reload(c)
+}
+
+func (s *Server) reload(c Config) bool {
 	s.operationMu.Lock()
 	defer s.operationMu.Unlock()
 	s.mu.Lock()
@@ -1568,6 +1577,19 @@ func (s *Server) Reload(c Config) {
 	oldNative := s.Config.NativeWireGuard.Peers
 	oldNativeEnabled := s.Config.NativeWireGuard.Enabled
 	oldIssuers := s.Config.Auth.OIDC.Issuers
+	required := c.Security.PostQuantum.Mode == "required"
+	if s.tlsManager != nil {
+		if err := s.tlsManager.reload(required); err != nil {
+			if required && s.Config.Security.PostQuantum.Mode != "required" {
+				s.log.Error("configuration reload rejected; required mode needs an independent origin", "error", err)
+				return false
+			}
+			s.log.Warn("TLS certificate reload failed, keeping previous certificate", "error", err)
+		}
+	} else if required {
+		s.log.Error("configuration reload rejected; required mode needs an independent origin")
+		return false
+	}
 	s.Config = c
 	s.policies = map[string]*compiledPolicy{}
 	for name, policy := range c.DestinationPolicies {
@@ -1577,11 +1599,6 @@ func (s *Server) Reload(c Config) {
 	}
 	if !reflect.DeepEqual(oldIssuers, c.Auth.OIDC.Issuers) {
 		s.oidc = newVerifiers(c, s.log)
-	}
-	if s.tlsManager != nil {
-		if err := s.tlsManager.Reload(); err != nil {
-			s.log.Warn("TLS certificate reload failed, keeping previous certificate", "error", err)
-		}
 	}
 	// Retire conflicting dynamic identities before installing native AllowedIPs.
 	// Dropping after installation could remove the replacement peer itself.
@@ -1620,7 +1637,7 @@ func (s *Server) Reload(c Config) {
 		validIssuers[iss.Name] = true
 	}
 	for _, v := range s.sessions.All() {
-		if c.Security.PostQuantum.Mode == "required" && v.managed == nil {
+		if required && (v.managed == nil || !v.managed.PinnedOrigin()) {
 			s.sessions.Delete(v.Token)
 			s.dropSession(v)
 			continue
@@ -1672,6 +1689,7 @@ func (s *Server) Reload(c Config) {
 	s.log.Info("lifecycle event", "event", "configuration_reloaded")
 	s.observe("configuration_reloaded", "")
 	s.logSecurityCapabilities(c)
+	return true
 }
 
 func (s *Server) reconcileTunnels(v Session, allowed map[string]TunnelConfig) {

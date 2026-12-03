@@ -1072,9 +1072,13 @@ func authenticateAny(h *http.Client, base, keyPath string, info protocol.ClientI
 			return authResult{}, err
 		}
 		o.requirePrevious = o.requirePrevious || observed
-		if err := floors.check("origin-pin", o.OriginPin); err != nil {
+		o.OriginPin, err = floors.originPin(o.OriginPin)
+		if err != nil {
 			return authResult{}, err
 		}
+	}
+	if o.PostQuantumMode == "required" && o.OriginPin == "" {
+		return authResult{}, errors.New("required post-quantum security needs an independently verified --origin-pin")
 	}
 	if pinnedMethod == "ssh" && o.OriginPin == "" && (o.QueryOnly && o.CompanionKeyFile == "" || o.PostQuantumMode == "disabled" || o.Insecure || !strings.HasPrefix(base, "https://")) && !o.requirePrevious && o.PostQuantumMode != "required" {
 		if o.Logger != nil {
@@ -2834,6 +2838,7 @@ type ExpirationState struct {
 type SecurityState struct {
 	EstablishmentTLS              string    `json:"establishment_tls,omitempty"`
 	OriginPublicKeyAlgorithm      string    `json:"origin_public_key_algorithm,omitempty"`
+	OriginTrust                   string    `json:"psk_origin_trust,omitempty"`
 	ActiveSessionEpoch            uint64    `json:"active_session_epoch,omitempty"`
 	WireGuardState                string    `json:"wireguard_state"`
 	Identity                      string    `json:"client_authentication,omitempty"`
@@ -2882,8 +2887,10 @@ func (c *Connection) securityLocked() SecurityState {
 			sec.ActiveSessionEpoch = 1
 		}
 		sec.Mechanism = "TLS exporter"
-		if c.options.OriginPin != "" {
+		sec.OriginTrust = "outer-tls"
+		if c.network.managed.PinnedOrigin() {
 			sec.Mechanism = "pinned inner TLS exporter"
+			sec.OriginTrust = "pinned-inner-tls"
 		}
 	} else if sec.PostQuantumMode == "disabled" {
 		sec.WireGuardState = "disabled"

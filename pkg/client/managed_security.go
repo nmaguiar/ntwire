@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/hmac"
+	"crypto/mldsa"
 	"crypto/tls"
 	"errors"
 	"net"
@@ -108,6 +109,10 @@ func (a *managedAttempt) open(ctx context.Context, h *http.Client, base string) 
 				return errors.New("inner ntwire origin pin mismatch")
 			}
 			leaf := cs.PeerCertificates[0]
+			key, ok := leaf.PublicKey.(*mldsa.PublicKey)
+			if !ok || key.Parameters() != mldsa.MLDSA65() {
+				return errors.New("inner ntwire origin requires an ML-DSA-65 certificate")
+			}
 			now := time.Now()
 			if now.Before(leaf.NotBefore) || now.After(leaf.NotAfter) {
 				return errors.New("inner ntwire origin certificate is outside its validity interval")
@@ -173,7 +178,7 @@ func (a *managedAttempt) finish(resp *http.Response, r protocol.AuthResponse, ke
 	if r.Adaptive != nil {
 		lane = r.Adaptive.LaneID
 	}
-	keys, proof, err := pqsession.Establish(resp.TLS, pqsession.Scope{ClientPolicy: a.policy, ServerPolicy: r.ManagedSecurity.ServerPolicy, Session: r.SessionID, Principal: r.ManagedSecurity.Principal, Method: r.Method, ClientKey: key, ServerKey: r.ServerPublicKey, Lane: lane, Capabilities: r.TransportCapabilities})
+	keys, proof, err := pqsession.Establish(resp.TLS, pqsession.Scope{ClientPolicy: a.policy, ServerPolicy: r.ManagedSecurity.ServerPolicy, Session: r.SessionID, Principal: r.ManagedSecurity.Principal, Method: r.Method, ClientKey: key, ServerKey: r.ServerPublicKey, Lane: lane, Capabilities: r.TransportCapabilities, PinnedOrigin: a.inner})
 	if err != nil {
 		return err
 	}
