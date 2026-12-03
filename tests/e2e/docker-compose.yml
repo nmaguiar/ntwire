@@ -55,7 +55,7 @@ services:
     restart: on-failure
     volumes:
       - ${E2E_STATE_DIR}:/e2e:ro
-      - ${E2E_STATE_DIR}/direct-client:/home/nonroot/.ntwire
+      - direct-client-state:/home/nonroot/.ntwire
     depends_on: [direct-server]
     networks: [direct]
 
@@ -69,7 +69,7 @@ services:
     restart: on-failure
     volumes:
       - ${E2E_STATE_DIR}:/e2e:ro
-      - ${E2E_STATE_DIR}/relay-client:/home/nonroot/.ntwire
+      - relay-client-state:/home/nonroot/.ntwire
     depends_on: [relay, relayed-server]
     networks: [relay-public]
 
@@ -149,6 +149,11 @@ services:
         exit 1
     depends_on: [relay-client]
     network_mode: service:relay-client
+
+# Compose removes each client's private trust state with `down --volumes`.
+volumes:
+  direct-client-state:
+  relay-client-state:
 
 networks:
   target:

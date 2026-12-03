@@ -43,17 +43,12 @@ func generate(dir, directSubnet string) error {
 	if err := os.Chmod(dir, 0755); err != nil {
 		return err
 	}
-	for _, name := range []string{"direct-client", "relay-client", "keys"} {
-		mode := os.FileMode(0755)
-		if name == "direct-client" || name == "relay-client" {
-			mode = 0777 // mounted as the client image's non-root HOME
-		}
-		if err := os.MkdirAll(filepath.Join(dir, name), mode); err != nil {
-			return err
-		}
-		if err := os.Chmod(filepath.Join(dir, name), mode); err != nil {
-			return err
-		}
+	keysDir := filepath.Join(dir, "keys")
+	if err := os.MkdirAll(keysDir, 0755); err != nil {
+		return err
+	}
+	if err := os.Chmod(keysDir, 0755); err != nil {
+		return err
 	}
 
 	clientKey := filepath.Join(dir, "client-id")
@@ -67,7 +62,7 @@ func generate(dir, directSubnet string) error {
 	if err != nil {
 		return err
 	}
-	if err := writeFile(filepath.Join(dir, "keys", "e2e.pub"), clientPublic, 0644); err != nil {
+	if err := writeFile(filepath.Join(keysDir, "e2e.pub"), clientPublic, 0644); err != nil {
 		return err
 	}
 
