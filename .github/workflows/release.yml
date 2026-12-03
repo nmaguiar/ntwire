@@ -32,6 +32,8 @@ jobs:
       build: ${{ steps.release.outputs.build }}
       tag: ${{ steps.release.outputs.tag }}
       commit: ${{ steps.release.outputs.commit }}
+      update_key: ${{ steps.signing.outputs.update_key }}
+      pq_update_key: ${{ steps.signing.outputs.pq_update_key }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -42,8 +44,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
-          NTWIRE_UPDATE_PQ_PUBLIC_KEY: ${{ vars.NTWIRE_UPDATE_PQ_PUBLIC_KEY }}
-          NTWIRE_UPDATE_PUBLIC_KEY: ${{ vars.NTWIRE_UPDATE_PUBLIC_KEY }}
         run: |
           tag="$RELEASE_TAG"
           if [[ ! "$tag" =~ ^v[0-9][0-9A-Za-z.+-]*$ ]] || ! git check-ref-format "refs/tags/$tag"; then
@@ -62,15 +62,29 @@ jobs:
             echo "Release $tag is stable or already has all required assets."
           fi
           printf 'build=%s\ntag=%s\ncommit=%s\n' "$build" "$tag" "$commit" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        if: steps.release.outputs.build == 'true'
+        with: {go-version: stable}
+      - name: Validate release signing configuration
+        id: signing
+        if: steps.release.outputs.build == 'true'
+        env:
+          NTWIRE_UPDATE_SIGNING_KEY: ${{ secrets.NTWIRE_UPDATE_SIGNING_KEY }}
+          NTWIRE_UPDATE_PUBLIC_KEY: ${{ vars.NTWIRE_UPDATE_PUBLIC_KEY }}
+          NTWIRE_UPDATE_PQ_SIGNING_KEY: ${{ secrets.NTWIRE_UPDATE_PQ_SIGNING_KEY }}
+          NTWIRE_UPDATE_PQ_PUBLIC_KEY: ${{ vars.NTWIRE_UPDATE_PQ_PUBLIC_KEY }}
+        run: |
+          go run ./scripts/update-manifest -check-signing-config
+          printf 'update_key=%s\npq_update_key=%s\n' "$NTWIRE_UPDATE_PUBLIC_KEY" "$NTWIRE_UPDATE_PQ_PUBLIC_KEY" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         if: steps.release.outputs.build == 'true'
         with:
           ref: ${{ steps.release.outputs.commit }}
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
-        if: steps.release.outputs.build == 'true'
-        with: {go-version: stable}
       - if: steps.release.outputs.build == 'true'
         run: |
+          # Old source tags may omit the hybrid linker setting or ignore it entirely.
+          test "$(grep -c 'pkg/updater.PQPublicKey={{ .Env.NTWIRE_UPDATE_PQ_PUBLIC_KEY }}' .goreleaser.yaml)" -eq 3
+          grep -q '^var PQPublicKey string$' pkg/updater/hybrid.go
           go test ./...
           sh scripts/add-release-checksum_test.sh
 
@@ -92,8 +106,8 @@ jobs:
           args: release --clean --skip=publish
         env:
           GORELEASER_CURRENT_TAG: ${{ needs.test.outputs.tag }}
-          NTWIRE_UPDATE_PQ_PUBLIC_KEY: ${{ vars.NTWIRE_UPDATE_PQ_PUBLIC_KEY }}
-          NTWIRE_UPDATE_PUBLIC_KEY: ${{ vars.NTWIRE_UPDATE_PUBLIC_KEY }}
+          NTWIRE_UPDATE_PQ_PUBLIC_KEY: ${{ needs.test.outputs.pq_update_key }}
+          NTWIRE_UPDATE_PUBLIC_KEY: ${{ needs.test.outputs.update_key }}
       - name: Upload binaries to the tag's GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -135,8 +149,8 @@ jobs:
       - name: Build
         env:
           GOARCH: ${{ matrix.arch }}
-          NTWIRE_UPDATE_PQ_PUBLIC_KEY: ${{ vars.NTWIRE_UPDATE_PQ_PUBLIC_KEY }}
-          NTWIRE_UPDATE_PUBLIC_KEY: ${{ vars.NTWIRE_UPDATE_PUBLIC_KEY }}
+          NTWIRE_UPDATE_PQ_PUBLIC_KEY: ${{ needs.test.outputs.pq_update_key }}
+          NTWIRE_UPDATE_PUBLIC_KEY: ${{ needs.test.outputs.update_key }}
         run: |
           mkdir -p dist
           go build -ldflags "-s -w -X github.com/nmaguiar/ntwire/pkg/buildinfo.Version=${RELEASE_TAG#v} -X github.com/nmaguiar/ntwire/pkg/updater.PublicKey=${NTWIRE_UPDATE_PUBLIC_KEY} -X github.com/nmaguiar/ntwire/pkg/updater.PQPublicKey=${NTWIRE_UPDATE_PQ_PUBLIC_KEY}" \
@@ -167,29 +181,31 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ needs.test.outputs.commit }}
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with: {go-version: stable}
-      - name: Finalize signed client update manifest
+      - name: Download staged client archives
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NTWIRE_UPDATE_PQ_SIGNING_KEY: ${{ secrets.NTWIRE_UPDATE_PQ_SIGNING_KEY }}
-          NTWIRE_UPDATE_SIGNING_KEY: ${{ secrets.NTWIRE_UPDATE_SIGNING_KEY }}
-          NTWIRE_UPDATE_PQ_PUBLIC_KEY: ${{ vars.NTWIRE_UPDATE_PQ_PUBLIC_KEY }}
-          NTWIRE_UPDATE_PUBLIC_KEY: ${{ vars.NTWIRE_UPDATE_PUBLIC_KEY }}
         run: |
-          if [ -z "$NTWIRE_UPDATE_SIGNING_KEY" ] || [ -z "$NTWIRE_UPDATE_PUBLIC_KEY" ]; then
-            if [[ -n "$NTWIRE_UPDATE_PQ_PUBLIC_KEY$NTWIRE_UPDATE_PQ_SIGNING_KEY" ]]; then exit 1; fi
-            echo "::notice::Update signing is not provisioned; this release is unavailable to self-updaters."
-            exit 0
-          fi
           mkdir -p update-assets
           gh release download "$RELEASE_TAG" --pattern 'ntwire_*.tar.gz' --pattern 'ntwire_*.zip' --pattern 'ntwire-gui_*.tar.gz' --pattern 'ntwire-gui_*.zip' --dir update-assets
-          go run ./scripts/update-manifest -version "${RELEASE_TAG#v}" -dir update-assets
+      - name: Sign client update manifest
+        env:
+          NTWIRE_UPDATE_PQ_SIGNING_KEY: ${{ secrets.NTWIRE_UPDATE_PQ_SIGNING_KEY }}
+          NTWIRE_UPDATE_SIGNING_KEY: ${{ secrets.NTWIRE_UPDATE_SIGNING_KEY }}
+          NTWIRE_UPDATE_PQ_PUBLIC_KEY: ${{ needs.test.outputs.pq_update_key }}
+          NTWIRE_UPDATE_PUBLIC_KEY: ${{ needs.test.outputs.update_key }}
+        run: go run ./scripts/update-manifest -version "${RELEASE_TAG#v}" -dir update-assets
+      - name: Verify and upload client update manifest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NTWIRE_UPDATE_PQ_PUBLIC_KEY: ${{ needs.test.outputs.pq_update_key }}
+          NTWIRE_UPDATE_PUBLIC_KEY: ${{ needs.test.outputs.update_key }}
+        run: |
           go run ./scripts/update-manifest -verify -version "${RELEASE_TAG#v}" -dir update-assets
-          if [[ -n "$NTWIRE_UPDATE_PQ_PUBLIC_KEY" ]]; then
-            gh release upload "$RELEASE_TAG" update-assets/update-manifest.mldsa65-v1.sig --clobber
-          fi
+          gh release upload "$RELEASE_TAG" update-assets/update-manifest.mldsa65-v1.sig --clobber
           # Upload the signature last. No updater accepts a missing/mismatched pair.
           gh release upload "$RELEASE_TAG" update-assets/update-manifest.json --clobber
           gh release upload "$RELEASE_TAG" update-assets/update-manifest.sig --clobber
@@ -268,11 +284,20 @@ jobs:
     needs: [test, helm-chart]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with: {go-version: stable}
       - name: Publish staged assets as a prerelease
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ needs.test.outputs.tag }}
+          NTWIRE_UPDATE_PUBLIC_KEY: ${{ needs.test.outputs.update_key }}
+          NTWIRE_UPDATE_PQ_PUBLIC_KEY: ${{ needs.test.outputs.pq_update_key }}
         run: |
+          bash scripts/verify-release-update.sh "$RELEASE_TAG"
           draft=$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)
           if [[ "$draft" == "true" ]]; then
             gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --draft=false --prerelease --latest=false

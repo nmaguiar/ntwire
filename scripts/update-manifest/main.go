@@ -6,6 +6,7 @@ import (
 	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -26,7 +27,16 @@ func main() {
 	generate := flag.String("generate-key", "", "create a private signing key at this path and print only its public key")
 	generatePQ := flag.String("generate-pq-key", "", "create a private ML-DSA-65 seed file and print its public key")
 	verifyDir := flag.Bool("verify", false, "verify signatures and all signed archives in dir")
+	checkKeys := flag.Bool("check-signing-config", false, "validate both update signing key pairs")
 	flag.Parse()
+	if *checkKeys {
+		keys, _, _, err := signingKeys(os.Getenv("NTWIRE_UPDATE_SIGNING_KEY"), os.Getenv("NTWIRE_UPDATE_PUBLIC_KEY"))
+		clear(keys)
+		if err != nil {
+			fail(err)
+		}
+		return
+	}
 	if *verifyDir {
 		if err := verifyPublished(*dir, *version); err != nil {
 			fail(err)
@@ -60,15 +70,57 @@ func main() {
 	}
 }
 func fail(e error) { fmt.Fprintln(os.Stderr, "update manifest:", e); os.Exit(1) }
+func verificationKeys(public, pqPublic string) (updater.Client, error) {
+	pub, err := base64.StdEncoding.Strict().DecodeString(public)
+	if err != nil || len(pub) != ed25519.PublicKeySize || base64.StdEncoding.EncodeToString(pub) != public {
+		return updater.Client{}, errors.New("NTWIRE_UPDATE_PUBLIC_KEY must contain a base64 Ed25519 public key")
+	}
+	raw, err := base64.StdEncoding.Strict().DecodeString(pqPublic)
+	if err != nil || len(raw) != mldsa.MLDSA65PublicKeySize || base64.StdEncoding.EncodeToString(raw) != pqPublic {
+		return updater.Client{}, errors.New("NTWIRE_UPDATE_PQ_PUBLIC_KEY must contain a base64 ML-DSA-65 public key")
+	}
+	if _, err := mldsa.NewPublicKey(mldsa.MLDSA65(), raw); err != nil {
+		return updater.Client{}, errors.New("NTWIRE_UPDATE_PQ_PUBLIC_KEY is not a valid ML-DSA-65 public key")
+	}
+	return updater.Client{Key: pub, PQKey: pqPublic}, nil
+}
+
+func signingKeys(encoded, public string) (ed25519.PrivateKey, *mldsa.PrivateKey, updater.Client, error) {
+	verifier, err := verificationKeys(public, os.Getenv("NTWIRE_UPDATE_PQ_PUBLIC_KEY"))
+	if err != nil {
+		return nil, nil, verifier, err
+	}
+	raw, err := base64.StdEncoding.Strict().DecodeString(encoded)
+	defer clear(raw)
+	if err != nil || len(raw) != ed25519.PrivateKeySize || len(encoded) != base64.StdEncoding.EncodedLen(ed25519.PrivateKeySize) {
+		return nil, nil, verifier, errors.New("NTWIRE_UPDATE_SIGNING_KEY must contain a base64 Ed25519 private key")
+	}
+	key := ed25519.NewKeyFromSeed(raw[:ed25519.SeedSize])
+	if subtle.ConstantTimeCompare(key, raw) != 1 || !key.Public().(ed25519.PublicKey).Equal(verifier.Key) {
+		clear(key)
+		return nil, nil, verifier, errors.New("NTWIRE_UPDATE_SIGNING_KEY does not match NTWIRE_UPDATE_PUBLIC_KEY")
+	}
+	encodedPQ := os.Getenv("NTWIRE_UPDATE_PQ_SIGNING_KEY")
+	seed, err := base64.StdEncoding.Strict().DecodeString(encodedPQ)
+	defer clear(seed)
+	if err != nil || len(seed) != 32 || len(encodedPQ) != base64.StdEncoding.EncodedLen(32) {
+		clear(key)
+		return nil, nil, verifier, errors.New("NTWIRE_UPDATE_PQ_SIGNING_KEY must contain a base64 ML-DSA-65 seed")
+	}
+	pq, err := mldsa.NewPrivateKey(mldsa.MLDSA65(), seed)
+	if err != nil || base64.StdEncoding.EncodeToString(pq.PublicKey().Bytes()) != verifier.PQKey {
+		clear(key)
+		return nil, nil, verifier, errors.New("NTWIRE_UPDATE_PQ_SIGNING_KEY does not match NTWIRE_UPDATE_PQ_PUBLIC_KEY")
+	}
+	return key, pq, verifier, nil
+}
+
 func sign(version, dir, encoded, public string) error {
-	key, e := base64.StdEncoding.DecodeString(encoded)
-	if e != nil || len(key) != ed25519.PrivateKeySize {
-		return errors.New("NTWIRE_UPDATE_SIGNING_KEY must contain a base64 Ed25519 private key")
+	key, pq, verifier, err := signingKeys(encoded, public)
+	if err != nil {
+		return err
 	}
-	pub := ed25519.PrivateKey(key).Public().(ed25519.PublicKey)
-	if base64.StdEncoding.EncodeToString(pub) != public {
-		return errors.New("signing key does not match NTWIRE_UPDATE_PUBLIC_KEY")
-	}
+	defer clear(key)
 	m := updater.Manifest{Version: version}
 	for _, p := range []string{"ntwire", "ntwire-gui"} {
 		for _, goos := range []string{"linux", "darwin", "windows"} {
@@ -95,35 +147,16 @@ func sign(version, dir, encoded, public string) error {
 	if e != nil {
 		return e
 	}
-	signature := ed25519.Sign(ed25519.PrivateKey(key), b)
-	if _, e = updater.Verify(b, signature, pub); e != nil {
-		return e
+	signature := ed25519.Sign(key, b)
+	companion, err := updater.SignPQManifest(b, pq)
+	if err != nil {
+		return err
 	}
-	pqPriv, pqPub := os.Getenv("NTWIRE_UPDATE_PQ_SIGNING_KEY"), os.Getenv("NTWIRE_UPDATE_PQ_PUBLIC_KEY")
-	if pqPriv != "" || pqPub != "" {
-		seed, err := base64.StdEncoding.Strict().DecodeString(pqPriv)
-		if err != nil {
-			return errors.New("invalid ML-DSA signing seed")
-		}
-		defer clear(seed)
-		pq, err := mldsa.NewPrivateKey(mldsa.MLDSA65(), seed)
-		if err != nil {
-			return err
-		}
-		if base64.StdEncoding.EncodeToString(pq.PublicKey().Bytes()) != pqPub {
-			return errors.New("ML-DSA signing key does not match public key")
-		}
-		companion, err := updater.SignPQManifest(b, pq)
-		if err != nil {
-			return err
-		}
-		verifier := updater.Client{Key: pub, PQKey: pqPub}
-		if _, err = verifier.VerifyRelease(&updater.Release{Raw: b, Signature: signature, PQSignature: companion}); err != nil {
-			return err
-		}
-		if err = os.WriteFile(filepath.Join(dir, updater.PQSignatureFile), companion, 0644); err != nil {
-			return err
-		}
+	if _, err = verifier.VerifyRelease(&updater.Release{Raw: b, Signature: signature, PQSignature: companion}); err != nil {
+		return err
+	}
+	if err = os.WriteFile(filepath.Join(dir, updater.PQSignatureFile), companion, 0644); err != nil {
+		return err
 	}
 	if e = os.WriteFile(filepath.Join(dir, "update-manifest.json"), b, 0644); e != nil {
 		return e
@@ -132,11 +165,10 @@ func sign(version, dir, encoded, public string) error {
 }
 
 func verifyPublished(dir, version string) error {
-	pub, err := base64.StdEncoding.Strict().DecodeString(os.Getenv("NTWIRE_UPDATE_PUBLIC_KEY"))
+	c, err := verificationKeys(os.Getenv("NTWIRE_UPDATE_PUBLIC_KEY"), os.Getenv("NTWIRE_UPDATE_PQ_PUBLIC_KEY"))
 	if err != nil {
 		return err
 	}
-	c := updater.Client{Key: pub, PQKey: os.Getenv("NTWIRE_UPDATE_PQ_PUBLIC_KEY")}
 	var r updater.Release
 	if r.Raw, err = readBounded(filepath.Join(dir, "update-manifest.json"), 2<<20); err != nil {
 		return err
@@ -148,10 +180,8 @@ func verifyPublished(dir, version string) error {
 	if r.Signature, err = base64.StdEncoding.DecodeString(string(text)); err != nil {
 		return err
 	}
-	if c.PQKey != "" {
-		if r.PQSignature, err = readBounded(filepath.Join(dir, updater.PQSignatureFile), 8192); err != nil {
-			return err
-		}
+	if r.PQSignature, err = readBounded(filepath.Join(dir, updater.PQSignatureFile), 8192); err != nil {
+		return err
 	}
 	m, err := c.VerifyRelease(&r)
 	if err != nil {

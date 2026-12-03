@@ -16,6 +16,14 @@ func TestSignRequiresCompleteArchivesAndMatchingKey(t *testing.T) {
 	pub, key, _ := ed25519.GenerateKey(rand.Reader)
 	private := base64.StdEncoding.EncodeToString(key)
 	public := base64.StdEncoding.EncodeToString(pub)
+	pq, e := mldsa.GenerateKey(mldsa.MLDSA65())
+	if e != nil {
+		t.Fatal(e)
+	}
+	t.Setenv("NTWIRE_UPDATE_SIGNING_KEY", private)
+	t.Setenv("NTWIRE_UPDATE_PQ_SIGNING_KEY", base64.StdEncoding.EncodeToString(pq.Bytes()))
+	t.Setenv("NTWIRE_UPDATE_PQ_PUBLIC_KEY", base64.StdEncoding.EncodeToString(pq.PublicKey().Bytes()))
+	t.Setenv("NTWIRE_UPDATE_PUBLIC_KEY", public)
 	dir := t.TempDir()
 	if e := sign("1.2.3", dir, private, public); e == nil {
 		t.Fatal("signed incomplete release")
@@ -33,13 +41,24 @@ func TestSignRequiresCompleteArchivesAndMatchingKey(t *testing.T) {
 	if e := sign("1.2.3", dir, private, "wrong key"); e == nil {
 		t.Fatal("signed with mismatched public key")
 	}
-	pq, e := mldsa.GenerateKey(mldsa.MLDSA65())
-	if e != nil {
-		t.Fatal(e)
+	for _, name := range []string{"NTWIRE_UPDATE_SIGNING_KEY", "NTWIRE_UPDATE_PUBLIC_KEY", "NTWIRE_UPDATE_PQ_SIGNING_KEY", "NTWIRE_UPDATE_PQ_PUBLIC_KEY"} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv(name, "")
+			if _, _, _, err := signingKeys(os.Getenv("NTWIRE_UPDATE_SIGNING_KEY"), os.Getenv("NTWIRE_UPDATE_PUBLIC_KEY")); err == nil {
+				t.Fatal("accepted missing signing configuration")
+			}
+		})
 	}
-	t.Setenv("NTWIRE_UPDATE_PQ_SIGNING_KEY", base64.StdEncoding.EncodeToString(pq.Bytes()))
-	t.Setenv("NTWIRE_UPDATE_PQ_PUBLIC_KEY", base64.StdEncoding.EncodeToString(pq.PublicKey().Bytes()))
-	t.Setenv("NTWIRE_UPDATE_PUBLIC_KEY", public)
+	t.Run("mismatched PQ seed", func(t *testing.T) {
+		other, err := mldsa.GenerateKey(mldsa.MLDSA65())
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("NTWIRE_UPDATE_PQ_SIGNING_KEY", base64.StdEncoding.EncodeToString(other.Bytes()))
+		if _, _, _, err := signingKeys(private, public); err == nil {
+			t.Fatal("accepted unrelated PQ private key")
+		}
+	})
 	if e := sign("1.2.3", dir, private, public); e != nil {
 		t.Fatal(e)
 	}

@@ -19,6 +19,7 @@ if jq -e '.prerelease == false' <<< "$release" >/dev/null; then
     echo "$tag is already stable and $latest is the current latest release." >&2
     exit 1
   fi
+  bash "$(dirname "$0")/verify-release-update.sh" "$tag"
   echo "$tag is already the latest stable release. Continuing to Pages."
   exit 0
 fi
@@ -29,12 +30,7 @@ if [[ -n "$missing" ]]; then
   exit 1
 fi
 
-if [[ -n "${NTWIRE_UPDATE_PQ_PUBLIC_KEY:-}" ]]; then
-  verify_dir=$(mktemp -d)
-  trap 'rm -rf "$verify_dir"' EXIT
-  gh release download "$tag" --repo "$repository" --dir "$verify_dir" --pattern 'update-manifest.*' --pattern 'ntwire_*.tar.gz' --pattern 'ntwire_*.zip' --pattern 'ntwire-gui_*.tar.gz' --pattern 'ntwire-gui_*.zip'
-  go run ./scripts/update-manifest -verify -version "$version" -dir "$verify_dir"
-fi
+bash "$(dirname "$0")/verify-release-update.sh" "$tag"
 
 # Resolve all versioned images before changing any latest tags. Copy each index
 # from its digest so the new tag points at the same multi-platform image.
