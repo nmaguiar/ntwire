@@ -78,10 +78,10 @@ deployment detail; review them before attaching them to a ticket or release.
 
 ## Signed client update manifest
 
-Provision `NTWIRE_UPDATE_SIGNING_KEY` (Actions secret) and
-`NTWIRE_UPDATE_PUBLIC_KEY` (Actions variable) before enabling production client
-updates. The final manifest job depends on all client archives, including the
-native macOS GUI bundle; existing checksums remain unchanged. See
-[UPDATES.md](UPDATES.md#release-signing-setup) for key generation, rotation and the
-required per-OS manual acceptance checks. An unprovisioned release remains
-installable through existing installers but unavailable to the self-updaters.
+Provision the Ed25519 and ML-DSA-65 private keys as Actions secrets and their
+public keys as Actions variables. The release workflow checks both pairs before
+building any release artifacts. Publication and stable promotion verify both
+signatures against the downloaded manifest and client archives, including the
+native macOS GUI bundle. See [key provisioning and rotation](UPDATES.md#release-signing-setup).
+
+Verify production signing configuration and the locally qualified platforms before promoting a hybrid release. [Hybrid release signing](UPDATES.md#hybrid-manifest-verification) · [Qualification status](POST-QUANTUM-QUALIFICATION.md)

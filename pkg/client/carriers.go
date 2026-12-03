@@ -20,6 +20,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/nmaguiar/ntwire/internal/pqsession"
 	"github.com/nmaguiar/ntwire/pkg/protocol"
 	"github.com/nmaguiar/ntwire/pkg/wgnet"
 	"github.com/nmaguiar/ntwire/pkg/wstransport"
@@ -27,6 +28,7 @@ import (
 )
 
 type adaptiveCarrierClient struct {
+	managed       *pqsession.Keys
 	control       *http.Client
 	base          string
 	bind          *wstransport.AdaptiveBind
@@ -286,7 +288,7 @@ func newAdaptiveConnection(ctx context.Context, response protocol.AuthResponse, 
 			postSessionDisconnect(&control, base, response.Token)
 		}
 	}()
-	a := &adaptiveCarrierClient{
+	a := &adaptiveCarrierClient{managed: options.peerKeys,
 		control: &control, base: base, info: *response.Adaptive, token: response.Token,
 		expires: time.Now().Add(time.Duration(response.TTLSeconds) * time.Second),
 	}
@@ -425,8 +427,12 @@ func newAdaptiveConnection(ctx context.Context, response protocol.AuthResponse, 
 	} else if err := attach(); err != nil {
 		return nil, errors.Join(err, stack.Close())
 	}
-	if err := stack.AddPeer(wgnet.Endpoint{PublicKey: response.ServerPublicKey, Address: allowedIPsForFamily(clientIP) + "@" + a.lane.DstToString()}); err != nil {
+	psk, err := managedPeerKey(options.peerKeys, response.Adaptive.LaneID, stack.PublicKey())
+	if err != nil {
+		return nil, err
+	}
+	if err := stack.AddPeer(wgnet.Endpoint{PresharedKey: psk, PublicKey: response.ServerPublicKey, Address: allowedIPsForFamily(clientIP) + "@" + a.lane.DstToString()}); err != nil {
 		return nil, errors.Join(err, stack.Close())
 	}
-	return &connectionNetwork{stack: stack, adaptive: a, clientIP: clientIP, serverIP: serverIP, useWS: true, response: response}, nil
+	return &connectionNetwork{managed: options.peerKeys, stack: stack, adaptive: a, clientIP: clientIP, serverIP: serverIP, useWS: true, response: response}, nil
 }

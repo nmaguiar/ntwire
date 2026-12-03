@@ -1242,3 +1242,5 @@ whichever comes first. Only the selected carrier and its bounded receive
 overlap can deliver application datagrams. Renewal invalidates pending
 offers and standby proofs. Legacy relay paths keep their existing opaque
 packet forwarding protocol.
+
+The versioned managed authentication paths are `POST /v1/auth/pq/ssh` and `POST /v1/auth/pq/oidc`. A separately pinned origin can serve them through `/v1/security/channel`. See [transcript binding, peer derivation and renewal](POST-QUANTUM-SECURITY.md#where-the-secret-originates).

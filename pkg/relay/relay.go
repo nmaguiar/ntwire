@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/nmaguiar/ntwire/internal/tlspolicy"
 	"github.com/nmaguiar/ntwire/pkg/tcptune"
 )
 
@@ -187,7 +188,7 @@ func (r *Relay) Start() error {
 	// TLS 1.3, matching pkg/server's listener. Both ends of this hop are
 	// ntwire binaries built from this module, so there is no pre-1.3 peer to
 	// stay compatible with.
-	tlsAgentsLn := tls.NewListener(agentsLn, &tls.Config{Certificates: []tls.Certificate{pair}, MinVersion: tls.VersionTLS13})
+	tlsAgentsLn := tls.NewListener(agentsLn, &tls.Config{Certificates: []tls.Certificate{pair}, CurvePreferences: tlspolicy.ForMode(r.cfg.Security.PostQuantum.Mode), MinVersion: tls.VersionTLS13})
 
 	var reflectAddr string
 	if r.cfg.Listen.Reflect != "" {

@@ -242,7 +242,7 @@ func TestAdaptiveCarrier_LegacyQUICProofStillCommits(t *testing.T) {
 			}
 			next.ServeHTTP(w, r)
 		})
-	})
+	}, func(o *Options) { o.PostQuantumMode = "disabled" })
 	c, err := connect(false)
 	if err != nil {
 		t.Fatal(err)
@@ -735,7 +735,7 @@ func newQUICTestFixtureWithLanes(t *testing.T, mtu, maxLanes int, wrap func(http
 	}
 	return func(noDirect bool) (*Connection, error) {
 		opts := Options{
-			AdaptiveCarrier: true, AdaptiveQUICDiagnostic: true, CAFile: ca, NoWebUI: true, NoSystemProxy: true, NoDirectUpgrade: noDirect, IPVersion: "4",
+			AdaptiveCarrier: true, AdaptiveQUICDiagnostic: true, KnownServersFile: filepath.Join(f.dir, "known"), CAFile: ca, NoWebUI: true, NoSystemProxy: true, NoDirectUpgrade: noDirect, IPVersion: "4",
 			StatusFile: filepath.Join(f.dir, "adaptive-quic.json"), Logger: logger, renewInterval: time.Hour,
 		}
 		for _, apply := range configure {

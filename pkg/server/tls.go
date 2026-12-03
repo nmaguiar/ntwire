@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -10,6 +11,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/base64"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"log/slog"
 	"math/big"
@@ -18,27 +20,36 @@ import (
 	"path/filepath"
 	"sync/atomic"
 	"time"
+
+	"github.com/nmaguiar/ntwire/internal/tlspolicy"
 )
 
+type certificateSet struct{ outer, inner *tls.Certificate }
 type TLSManager struct {
-	certFile, keyFile string
-	selfSigned        bool
-	cert              atomic.Pointer[tls.Certificate]
+	originCertFile, originKeyFile string
+	certFile, keyFile             string
+	selfSigned                    bool
+	cert                          atomic.Pointer[certificateSet]
 }
 
 func NewTLSManager(c Config) (*TLSManager, error) {
-	m := &TLSManager{certFile: c.TLS.CertFile, keyFile: c.TLS.KeyFile}
+	m := &TLSManager{certFile: c.TLS.CertFile, keyFile: c.TLS.KeyFile, originCertFile: c.TLS.OriginCertFile, originKeyFile: c.TLS.OriginKeyFile}
+	inner, err := m.loadOrigin()
+	if err != nil {
+		return nil, err
+	}
 	if c.TLS.CertFile != "" || c.TLS.KeyFile != "" {
 		pair, err := tls.LoadX509KeyPair(c.TLS.CertFile, c.TLS.KeyFile)
 		if err != nil {
 			return nil, err
 		}
-		m.cert.Store(&pair)
+		if err := m.setCertificates(&certificateSet{outer: &pair, inner: inner}, c.Security.PostQuantum.Mode == "required"); err != nil {
+			return nil, err
+		}
 		return m, nil
 	}
 	m.selfSigned = true
 	var pair tls.Certificate
-	var err error
 	if c.TLS.Ephemeral || c.TLS.StateDir == "" {
 		pair, err = generateSelfSigned()
 	} else {
@@ -51,31 +62,79 @@ func NewTLSManager(c Config) (*TLSManager, error) {
 	if err != nil {
 		return nil, err
 	}
-	m.cert.Store(&pair)
+	if err := m.setCertificates(&certificateSet{outer: &pair, inner: inner}, c.Security.PostQuantum.Mode == "required"); err != nil {
+		return nil, err
+	}
 	return m, nil
 }
 
 func (m *TLSManager) Config() *tls.Config {
-	return &tls.Config{MinVersion: tls.VersionTLS13, GetCertificate: m.getCertificate}
+	return &tls.Config{CurvePreferences: tlspolicy.Groups(), MinVersion: tls.VersionTLS13, GetCertificate: m.getCertificate}
 }
 func (m *TLSManager) getCertificate(*tls.ClientHelloInfo) (*tls.Certificate, error) {
-	return m.cert.Load(), nil
+	return m.cert.Load().outer, nil
 }
-func (m *TLSManager) Reload() error {
-	if m.selfSigned {
-		return nil
+func (m *TLSManager) innerCertificate(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+	set := m.cert.Load()
+	if err := set.validateOrigin(); err != nil {
+		return nil, err
 	}
-	pair, err := tls.LoadX509KeyPair(m.certFile, m.keyFile)
+	return set.inner, nil
+}
+
+func (set *certificateSet) validateOrigin() error {
+	if set.inner == nil {
+		return errors.New("independent origin requires tls.origin_cert_file and tls.origin_key_file")
+	}
+	origin, err := x509.ParseCertificate(set.inner.Certificate[0])
 	if err != nil {
 		return err
 	}
-	m.cert.Store(&pair)
+	outer, err := x509.ParseCertificate(set.outer.Certificate[0])
+	if err != nil {
+		return err
+	}
+	if bytes.Equal(origin.RawSubjectPublicKeyInfo, outer.RawSubjectPublicKeyInfo) {
+		return errors.New("inner origin and outer TLS must use distinct keys")
+	}
+	now := time.Now()
+	if now.Before(origin.NotBefore) || now.After(origin.NotAfter) {
+		return errors.New("inner origin TLS certificate is outside its validity interval")
+	}
 	return nil
 }
 
-// Fingerprint returns the same pin representation displayed by the client.
-func (m *TLSManager) Fingerprint() string {
-	pair := m.cert.Load()
+func (m *TLSManager) setCertificates(set *certificateSet, required bool) error {
+	if required || set.inner != nil {
+		if err := set.validateOrigin(); err != nil {
+			return err
+		}
+	}
+	m.cert.Store(set)
+	return nil
+}
+
+func (m *TLSManager) Reload() error {
+	return m.reload(false)
+}
+
+func (m *TLSManager) reload(required bool) error {
+	inner, err := m.loadOrigin()
+	if err != nil {
+		return err
+	}
+	outer := m.cert.Load().outer
+	if !m.selfSigned {
+		pair, err := tls.LoadX509KeyPair(m.certFile, m.keyFile)
+		if err != nil {
+			return err
+		}
+		outer = &pair
+	}
+	return m.setCertificates(&certificateSet{outer: outer, inner: inner}, required)
+}
+func (m *TLSManager) Fingerprint() string { return certPin(m.cert.Load().outer) }
+func certPin(pair *tls.Certificate) string {
 	if pair == nil || len(pair.Certificate) == 0 {
 		return ""
 	}

@@ -30,6 +30,7 @@ func (a AdaptiveSession) ChildSession(laneID string) AdaptiveSession {
 // LaneRequest is scoped to a parent bearer and authorization generation.
 // WireGuardPublicKey is required for creation and omitted for retirement.
 type LaneRequest struct {
+	Confirmation       string `json:"key_confirmation,omitempty"`
 	RequestID          string `json:"request_id"`
 	Generation         uint64 `json:"auth_generation"`
 	WireGuardPublicKey string `json:"wireguard_public_key,omitempty"`
@@ -56,7 +57,7 @@ func DecodeLaneRequest(r io.Reader) (LaneRequest, error) {
 	d := json.NewDecoder(r)
 	d.DisallowUnknownFields()
 	if d.Decode(&request) != nil || d.Decode(new(any)) != io.EOF || !ValidCarrierID(request.RequestID) || request.Generation == 0 ||
-		len(request.WireGuardPublicKey) > 64 {
+		len(request.Confirmation) > 64 || len(request.WireGuardPublicKey) > 64 {
 		return LaneRequest{}, errors.New("invalid lane request")
 	}
 	return request, nil

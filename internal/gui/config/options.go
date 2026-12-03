@@ -76,7 +76,7 @@ func (p Profile) ToClientOptions(statusFile, passphrase, settingsURL string) (cl
 		hosts[k] = v
 	}
 	return client.Options{
-		Profile:           p.ID,
+		Profile: p.ID, CompanionKeyFile: ExpandHome(p.CompanionKeyFile), PostQuantumMode: p.PostQuantumMode, OriginPin: p.OriginPin,
 		Ports:             ports,
 		Hosts:             hosts,
 		CAFile:            ExpandHome(p.CAFile),

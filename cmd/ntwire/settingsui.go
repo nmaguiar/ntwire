@@ -28,6 +28,7 @@ var settingsUIFiles embed.FS
 // stays the job of `ntwire port` and the local status UI's per-tunnel
 // "Replace" control; see settingsUIFields in pkg/client/config.go.
 var settingsField = map[string]string{
+	"companion-key": "CompanionKeyFile", "post-quantum": "PostQuantumMode", "origin-pin": "OriginPin",
 	"browser-profiles-dir": "BrowserProfilesDir",
 	"browser-executable":   "BrowserExecutable",
 	"browser-arg":          "BrowserArgs",

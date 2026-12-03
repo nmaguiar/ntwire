@@ -1097,3 +1097,5 @@ Disable experimental or pilot capabilities before a binary downgrade and
 remove newly added fields from overlays read by an older strict parser.
 Keep existing credentials and listeners. See [Release requirements](RELEASE.md)
 and the [HTTP carrier configuration](CONFIGURATION.md#http-carrier-pilots).
+
+The one-lane userspace WSS comparison can be run with `go test ./pkg/client -run "^$" -bench "^BenchmarkManagedWireGuardWSS$" -count=5`. It verifies whether a managed PSK is installed before timing the traffic. [Measured results and limits](POST-QUANTUM-QUALIFICATION.md)

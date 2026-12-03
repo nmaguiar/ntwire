@@ -5,6 +5,9 @@ listen:
   # (publish "443:443/udp" in docker-compose.yml too). Clients use it only
   # with --udp-alt.
   # wireguard_alt: ":443"
+# Upgraded images default to auto. To require a managed PSK, uncomment:
+# security: {post_quantum: {mode: required}}
+# Required mode also needs tls.origin_cert_file and tls.origin_key_file on a separate mount.
 auth:
   authorized_keys_dir: /etc/ntwire/keys
   # SSO (OIDC) as a parallel authentication method — see

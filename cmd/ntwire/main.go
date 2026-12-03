@@ -6,7 +6,22 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"syscall"
+	"time"
+
 	"github.com/nmaguiar/ntwire/internal/egressattach"
+	"github.com/nmaguiar/ntwire/internal/pqidentity"
 	"github.com/nmaguiar/ntwire/pkg/browseropen"
 	"github.com/nmaguiar/ntwire/pkg/buildinfo"
 	"github.com/nmaguiar/ntwire/pkg/client"
@@ -21,19 +36,6 @@ import (
 	"github.com/nmaguiar/ntwire/pkg/updater"
 	"github.com/nmaguiar/ntwire/pkg/wstransport"
 	"golang.org/x/term"
-	"io"
-	"log/slog"
-	"net"
-	"net/http"
-	"net/url"
-	"os"
-	"os/signal"
-	"path/filepath"
-	"strconv"
-	"strings"
-	"sync/atomic"
-	"syscall"
-	"time"
 )
 
 func main() {
@@ -147,7 +149,7 @@ func usage(u *ui.UI) {
 		Tool:    "ntwire",
 		Tagline: "connect to tunnels published by an ntwire-server",
 		Commands: []ui.Command{
-			{Name: "cert", Summary: "inspect a presented TLS certificate without trusting it"},
+			{Name: "cert", Summary: "inspect TLS certificates and manage remembered server protection"},
 			{Name: "keygen", Summary: "create an SSH identity"},
 			{Name: "connect", Summary: "connect tunnels"},
 			{Name: "benchmark", Summary: "measure ntwire using a disposable local fixture"},
@@ -913,6 +915,16 @@ func status(args []string, u *ui.UI) {
 			}
 		}
 		kv.Add("connection", connType)
+		if ws.Security.WireGuardState != "" {
+			kv.Add("WireGuard security", ws.Security.WireGuardState)
+			kv.Add("security policy", ws.Security.PostQuantumMode)
+			if ws.Security.KeyExchangeGroup != "" {
+				kv.Add("key exchange", ws.Security.KeyExchangeGroup)
+				kv.Add("PSK source", ws.Security.Mechanism)
+				kv.Add("PSK origin trust", ws.Security.OriginTrust)
+			}
+			kv.Add("client authentication", ws.Security.Identity)
+		}
 		kv.Add("ttl", fmt.Sprintf("%ds", ws.TTLSeconds))
 		kv.Add("latency", fmt.Sprintf("%dms", ws.LatencyMillis))
 		kv.Add("reconnections", fmt.Sprintf("%d", ws.Reconnections))
@@ -1045,7 +1057,7 @@ func connect(args []string, u *ui.UI) {
 		defer closeSettingsUI()
 	}
 	o := client.Options{
-		Ports: ports, Hosts: hosts, CAFile: ca, Insecure: insecure, HTTPSProxy: httpsProxy, NoSystemProxy: noSystemProxy, KnownServersFile: known, NoWebUI: noBrowser, UseWebSocket: websocket,
+		CompanionKeyFile: fs.Str("companion-key"), PostQuantumMode: fs.Str("post-quantum"), OriginPin: fs.Str("origin-pin"), Ports: ports, Hosts: hosts, CAFile: ca, Insecure: insecure, HTTPSProxy: httpsProxy, NoSystemProxy: noSystemProxy, KnownServersFile: known, NoWebUI: noBrowser, UseWebSocket: websocket,
 		SSO: sso, Provider: provider, NoBrowser: noBrowser, TokenCacheFile: tokenCache, KeyPassphrase: passphrase,
 		BindAddress: bind, IPVersion: ipVersion, Transport: transport, SettingsURL: settingsURL,
 		BrowserArgs:        browserArgs,
@@ -1125,6 +1137,11 @@ func connect(args []string, u *ui.UI) {
 		}
 	}
 	startupState := c.State()
+	if startupState.Security.ManagedPSKInstalled {
+		u.Info("WireGuard PSK installed from %s (%s)", startupState.Security.KeyExchangeGroup, startupState.Security.OriginTrust)
+	} else {
+		u.Info("WireGuard classical compatibility (%s)", startupState.Security.CompatibilityReason)
+	}
 	if len(startupState.Tunnels) == 0 {
 		u.WarnOut("no tunnels are allowed for this identity; ask the admin to add it to a tunnel's allow list.")
 	}
@@ -1185,7 +1202,7 @@ func list(args []string, u *ui.UI) {
 		os.Exit(1)
 	}
 	o := client.Options{
-		CAFile: ca, Insecure: insecure, HTTPSProxy: httpsProxy, NoSystemProxy: noSystemProxy, KnownServersFile: known,
+		PostQuantumMode: fs.Str("post-quantum"), OriginPin: fs.Str("origin-pin"), CompanionKeyFile: fs.Str("companion-key"), CAFile: ca, Insecure: insecure, HTTPSProxy: httpsProxy, NoSystemProxy: noSystemProxy, KnownServersFile: known,
 		SSO: sso, Provider: provider, NoBrowser: noBrowser, TokenCacheFile: tokenCache,
 		QueryOnly: true, KeyPassphrase: passphrase, IPVersion: ipVersion,
 	}
@@ -1449,6 +1466,19 @@ func keygen(args []string, u *ui.UI) {
 	setUsage(fs.FlagSet, u, "create an SSH identity", "ntwire keygen")
 	fs.Parse(args)
 	out := fs.Str("o")
+	if fs.BoolVal("companion") {
+		if !fs.WasSet("o") {
+			u.Errorf("supply -o for the companion private key")
+			os.Exit(2)
+		}
+		pub, err := pqidentity.Generate(out)
+		if err != nil {
+			u.Errorf("keygen: %v", err)
+			os.Exit(1)
+		}
+		fmt.Fprintln(u.Out, pub)
+		return
+	}
 	fingerprint, err := client.GenerateIdentity(out)
 	if err != nil {
 		u.Errorf("keygen: %v", err)

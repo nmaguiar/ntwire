@@ -171,3 +171,32 @@ queries sent to it, and the configured upstream receives forwarded non-ntwire
 queries.
 
 
+
+## Provision a peer with a preshared key
+
+Run `ntwire-server -generate-wireguard-key iphone` in a private directory. It creates
+`iphone`, `iphone.pub` and `iphone.psk`. Existing files cause generation to fail.
+For a peer that already has a keypair, use `ntwire-server -generate-wireguard-psk iphone.psk`.
+
+Set the peer's `public_key` to the contents of `iphone.pub` and
+`preshared_key_file` to the path to `iphone.psk`. Relative paths resolve beside the
+server YAML. Docker secrets and Kubernetes Secret volumes can mount this file
+read-only. An inline `preshared_key` accepts the same canonical base64 value.
+Configure one source per peer. Put that same secret in the official client's
+`[Peer]` section as `PresharedKey`, or use the existing explicit profile/QR
+export with the matching client private key and a persistent server identity.
+For example, export directly to a private file on a Unix host:
+
+```sh
+umask 077
+ntwire-server -config /etc/ntwire/server.yaml -wireguard-peer iphone \
+  -wireguard-client-key-file ./iphone -print-wireguard-conf > iphone.conf
+```
+
+Transfer the client profile through a confidential channel.
+
+This static 256-bit secret protects WireGuard handshakes independently of
+the carrier. Official clients use it until an administrator rotates it on
+both ends. Coordinate server reload and client reconfiguration during rotation.
+A later compromise of the static secret removes its additional protection
+for recordings made under that secret. Existing peers can omit both PSK fields.

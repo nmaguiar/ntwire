@@ -3,7 +3,6 @@ package server
 import (
 	"bytes"
 	"fmt"
-	"gopkg.in/yaml.v3"
 	"net"
 	"net/netip"
 	"net/url"
@@ -13,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nmaguiar/ntwire/internal/pqidentity"
 	"github.com/nmaguiar/ntwire/pkg/configguide"
 	"github.com/nmaguiar/ntwire/pkg/instructions"
 	"github.com/nmaguiar/ntwire/pkg/logging"
@@ -21,14 +21,23 @@ import (
 	"github.com/nmaguiar/ntwire/pkg/tcptune"
 	"github.com/nmaguiar/ntwire/pkg/wgnet"
 	"github.com/nmaguiar/ntwire/pkg/wstransport"
+	"gopkg.in/yaml.v3"
 )
 
 type Config struct {
+	Security struct {
+		PostQuantum struct {
+			Mode              string `yaml:"mode,omitempty"`
+			AllowNativeStatic bool   `yaml:"allow_native_static,omitempty"`
+		} `yaml:"post_quantum,omitempty"`
+	} `yaml:"security,omitempty"`
 	TLS struct {
-		CertFile  string `yaml:"cert_file"`
-		KeyFile   string `yaml:"key_file"`
-		StateDir  string `yaml:"state_dir"`
-		Ephemeral bool   `yaml:"ephemeral"`
+		OriginCertFile string `yaml:"origin_cert_file,omitempty"`
+		OriginKeyFile  string `yaml:"origin_key_file,omitempty"`
+		CertFile       string `yaml:"cert_file"`
+		KeyFile        string `yaml:"key_file"`
+		StateDir       string `yaml:"state_dir"`
+		Ephemeral      bool   `yaml:"ephemeral"`
 	} `yaml:"tls"`
 	Listen struct {
 		HTTPS     string `yaml:"https"`
@@ -50,10 +59,12 @@ type Config struct {
 		TCP tcptune.Options `yaml:"tcp"`
 	} `yaml:"listen"`
 	Auth struct {
-		AuthorizedKeysDir string        `yaml:"authorized_keys_dir"`
-		OIDC              OIDCConfig    `yaml:"oidc"`
-		SessionTTL        time.Duration `yaml:"session_ttl"`
-		MaxSessionsPerKey int           `yaml:"max_sessions_per_key"`
+		CompanionKeys     map[string]string `yaml:"companion_keys,omitempty"`
+		RequireHybridSSH  bool              `yaml:"require_hybrid_ssh,omitempty"`
+		AuthorizedKeysDir string            `yaml:"authorized_keys_dir"`
+		OIDC              OIDCConfig        `yaml:"oidc"`
+		SessionTTL        time.Duration     `yaml:"session_ttl"`
+		MaxSessionsPerKey int               `yaml:"max_sessions_per_key"`
 	} `yaml:"auth"`
 	Admin struct {
 		WebUIToken string `yaml:"web_ui_token"`
@@ -154,11 +165,13 @@ type MASQUEConfig struct {
 // DirectClients is the explicit opt-in for also serving that handler on
 // listen.https.
 type RelayConfig struct {
-	Enabled      bool   `yaml:"enabled"`
-	URL          string `yaml:"url"`
-	Name         string `yaml:"name"`
-	IdentityFile string `yaml:"identity_file"`
-	Fingerprint  string `yaml:"fingerprint"`
+	postQuantumMode string
+	PQIdentityFile  string `yaml:"pq_identity_file,omitempty"`
+	Enabled         bool   `yaml:"enabled"`
+	URL             string `yaml:"url"`
+	Name            string `yaml:"name"`
+	IdentityFile    string `yaml:"identity_file"`
+	Fingerprint     string `yaml:"fingerprint"`
 	// DirectClients also binds listen.https while relay mode is active. It is
 	// default-off so enabling relay never unexpectedly exposes a previously
 	// unused local HTTPS listener. The certificate must cover the hostname
@@ -289,6 +302,9 @@ type NativeWireGuardConfig struct {
 	Peers   []NativeWireGuardPeer `yaml:"peers"`
 }
 type NativeWireGuardPeer struct {
+	PresharedKey      *wgnet.PresharedKey `yaml:"preshared_key,omitempty" json:"-"`
+	PresharedKeyFile  string              `yaml:"preshared_key_file,omitempty"`
+	fileKey           *wgnet.PresharedKey
 	Name              string   `yaml:"name"`
 	PublicKey         string   `yaml:"public_key"`
 	TunnelIP          string   `yaml:"tunnel_ip"`
@@ -456,11 +472,18 @@ listen:
     congestion   : ""                    # TCP_CONGESTION algorithm, e.g. bbr (needs the kernel module); empty keeps the system default
     notsent_lowat: 0                     # TCP_NOTSENT_LOWAT bytes, e.g. 131072, to bound send-queue latency; 0 keeps the system default
 
+security:
+  post_quantum:
+    mode: auto                 # auto, required or disabled for managed WireGuard peers
+    allow_native_static: false # required mode needs this permission for configured native PSKs
+
 tls:
   cert_file: ""                          # PEM certificate; set together with key_file, or leave both empty for a generated self-signed certificate
   key_file : ""                          # PEM private key paired with cert_file; required whenever cert_file is set
   state_dir: ""                          # directory for a generated self-signed certificate and key; empty uses this YAML file's directory
   ephemeral: false                       # generate a new in-memory self-signed certificate on every start instead of persisting it in state_dir
+  # origin_cert_file: /etc/ntwire/keys/origin/origin.key.crt # required mode needs this distinct ML-DSA-65 identity
+  # origin_key_file: /etc/ntwire/keys/origin/origin.key
 
 auth:
   authorized_keys_dir : /etc/ntwire/keys  # directory of SSH public-key files; optional only when oidc.issuers is configured
@@ -539,6 +562,7 @@ native_wireguard:
   peers  :                                # requires enabled: true
   # - name      : laptop
   #   public_key: BASE64_WIREGUARD_PUBLIC_KEY
+  #   preshared_key_file: /run/secrets/client.psk
   #   tunnel_ip : 100.64.0.10
   #   tunnels   :
   #   - reports
@@ -869,6 +893,7 @@ native_wireguard:
   peers:
     - name: "alice-phone"
       public_key: "<operator-provided-public-key>"
+      preshared_key_file: /run/secrets/client.psk
       tunnel_ip: "100.64.0.10"
       tunnels: ["grafana"]
 ~~~
@@ -965,14 +990,32 @@ func ParseConfig(b []byte, stateDir string) (Config, error) {
 	if e = decoder.Decode(&c); e != nil {
 		return c, e
 	}
+	if mode := c.Security.PostQuantum.Mode; mode != "" && mode != "auto" && mode != "disabled" && mode != "required" {
+		return c, fmt.Errorf("unknown security.post_quantum.mode")
+	}
+	for fp, key := range c.Auth.CompanionKeys {
+		if !strings.HasPrefix(fp, "SHA256:") {
+			return c, fmt.Errorf("invalid SSH fingerprint in auth.companion_keys")
+		}
+		if _, err := pqidentity.Public(key); err != nil {
+			return c, err
+		}
+	}
 	if e = c.Acceleration.SetMode(c.Acceleration.Mode); e != nil {
 		return c, e
 	}
 	if e = c.Listen.TCP.Validate(); e != nil {
 		return c, fmt.Errorf("listen.tcp: %w", e)
 	}
+	c.Relay.postQuantumMode = c.Security.PostQuantum.Mode
 	if e = c.Relay.TCP.Validate(); e != nil {
 		return c, fmt.Errorf("relay.tcp: %w", e)
+	}
+	if (c.TLS.OriginCertFile == "") != (c.TLS.OriginKeyFile == "") {
+		return c, fmt.Errorf("configure both tls.origin_cert_file and tls.origin_key_file")
+	}
+	if c.Security.PostQuantum.Mode == "required" && c.TLS.OriginKeyFile == "" {
+		return c, fmt.Errorf("required post-quantum security needs tls.origin_cert_file and tls.origin_key_file")
 	}
 	if c.TLS.StateDir == "" {
 		c.TLS.StateDir = stateDir
@@ -1272,6 +1315,12 @@ func ParseConfig(b []byte, stateDir string) (Config, error) {
 		where := fmt.Sprintf("native_wireguard.peers[%d]", i)
 		if peer.Name == "" || peer.PublicKey == "" || peer.TunnelIP == "" {
 			return c, fmt.Errorf("%s requires name, public_key, and tunnel_ip", where)
+		}
+		if err := c.NativeWireGuard.Peers[i].loadPresharedKey(stateDir); err != nil {
+			return c, fmt.Errorf("%s: %w", where, err)
+		}
+		if c.Security.PostQuantum.Mode == "required" && (!c.Security.PostQuantum.AllowNativeStatic || (peer.PresharedKey == nil && peer.PresharedKeyFile == "")) {
+			return c, fmt.Errorf("%s requires an explicitly permitted static PSK", where)
 		}
 		if seenPeerNames[peer.Name] {
 			return c, fmt.Errorf("duplicate native WireGuard peer name %q", peer.Name)

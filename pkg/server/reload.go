@@ -93,7 +93,12 @@ func WatchConfig(path string, s *Server, log *slog.Logger) (*fsnotify.Watcher, e
 						continue
 					}
 				}
-				s.Reload(c)
+				if !s.reload(c) {
+					if nextKeys != "" && nextKeys != keysDir && nextKeys != configDir {
+						_ = w.Remove(nextKeys)
+					}
+					continue
+				}
 				if keysDir != "" && keysDir != nextKeys && keysDir != configDir {
 					_ = w.Remove(keysDir)
 				}

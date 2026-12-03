@@ -19,6 +19,7 @@ if jq -e '.prerelease == false' <<< "$release" >/dev/null; then
     echo "$tag is already stable and $latest is the current latest release." >&2
     exit 1
   fi
+  bash "$(dirname "$0")/verify-release-update.sh" "$tag"
   echo "$tag is already the latest stable release. Continuing to Pages."
   exit 0
 fi
@@ -28,6 +29,8 @@ if [[ -n "$missing" ]]; then
   printf 'Missing or incomplete release assets for %s\n%s\n' "$tag" "$missing" >&2
   exit 1
 fi
+
+bash "$(dirname "$0")/verify-release-update.sh" "$tag"
 
 # Resolve all versioned images before changing any latest tags. Copy each index
 # from its digest so the new tag points at the same multi-platform image.

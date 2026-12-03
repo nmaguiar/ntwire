@@ -56,11 +56,18 @@ listen:
     congestion   : ""                    # TCP_CONGESTION algorithm, e.g. bbr (needs the kernel module); empty keeps the system default
     notsent_lowat: 0                     # TCP_NOTSENT_LOWAT bytes, e.g. 131072, to bound send-queue latency; 0 keeps the system default
 
+security:
+  post_quantum:
+    mode: auto                 # auto, required or disabled for managed WireGuard peers
+    allow_native_static: false # required mode needs this permission for configured native PSKs
+
 tls:
   cert_file: ""                          # PEM certificate; set together with key_file, or leave both empty for a generated self-signed certificate
   key_file : ""                          # PEM private key paired with cert_file; required whenever cert_file is set
   state_dir: ""                          # directory for a generated self-signed certificate and key; empty uses this YAML file's directory
   ephemeral: false                       # generate a new in-memory self-signed certificate on every start instead of persisting it in state_dir
+  # origin_cert_file: /etc/ntwire/keys/origin/origin.key.crt # required mode needs this distinct ML-DSA-65 identity
+  # origin_key_file: /etc/ntwire/keys/origin/origin.key
 
 auth:
   authorized_keys_dir : /etc/ntwire/keys  # directory of SSH public-key files; optional only when oidc.issuers is configured
@@ -139,6 +146,7 @@ native_wireguard:
   peers  :                                # requires enabled: true
   # - name      : laptop
   #   public_key: BASE64_WIREGUARD_PUBLIC_KEY
+  #   preshared_key_file: /run/secrets/client.psk
   #   tunnel_ip : 100.64.0.10
   #   tunnels   :
   #   - reports
@@ -370,6 +378,12 @@ audit:
         "authorized_keys_dir": {
           "type": "string"
         },
+        "companion_keys": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
         "max_sessions_per_key": {
           "type": "integer"
         },
@@ -411,6 +425,9 @@ audit:
             }
           },
           "type": "object"
+        },
+        "require_hybrid_ssh": {
+          "type": "boolean"
         },
         "session_ttl": {
           "default": "15m",
@@ -603,6 +620,12 @@ audit:
               "name": {
                 "type": "string"
               },
+              "preshared_key": {
+                "type": "string"
+              },
+              "preshared_key_file": {
+                "type": "string"
+              },
               "public_key": {
                 "type": "string"
               },
@@ -756,6 +779,9 @@ audit:
         "performance_routing": {
           "type": "boolean"
         },
+        "pq_identity_file": {
+          "type": "string"
+        },
         "reconnect_max": {
           "format": "duration",
           "type": "string"
@@ -782,6 +808,24 @@ audit:
       },
       "type": "object"
     },
+    "security": {
+      "additionalProperties": false,
+      "properties": {
+        "post_quantum": {
+          "additionalProperties": false,
+          "properties": {
+            "allow_native_static": {
+              "type": "boolean"
+            },
+            "mode": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
     "tls": {
       "additionalProperties": false,
       "properties": {
@@ -792,6 +836,12 @@ audit:
           "type": "boolean"
         },
         "key_file": {
+          "type": "string"
+        },
+        "origin_cert_file": {
+          "type": "string"
+        },
+        "origin_key_file": {
           "type": "string"
         },
         "state_dir": {

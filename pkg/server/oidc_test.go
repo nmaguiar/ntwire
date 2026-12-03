@@ -14,7 +14,9 @@ import (
 	jose "github.com/go-jose/go-jose/v4"
 	"github.com/go-jose/go-jose/v4/jwt"
 
+	"github.com/nmaguiar/ntwire/internal/pqsession"
 	"github.com/nmaguiar/ntwire/pkg/protocol"
+	"github.com/nmaguiar/ntwire/pkg/wgnet"
 )
 
 // TestGrantMatching is a table test over matchesAllow covering SSH and OIDC
@@ -249,5 +251,70 @@ func TestInfoAdvertisesOIDCIssuers(t *testing.T) {
 	}
 	if !found || len(out.OIDCIssuers) != 1 || out.OIDCIssuers[0].Name != "test" {
 		t.Fatalf("info = %+v", out)
+	}
+}
+
+func TestManagedOIDCIssuerAndSessionConfirmation(t *testing.T) {
+	idp := newFakeIdP(t)
+	var cfg Config
+	cfg.Auth.SessionTTL = time.Minute
+	cfg.Auth.OIDC.Issuers = []OIDCIssuerConfig{{Name: "test", Issuer: idp.server.URL, ClientID: "client-1"}}
+	cfg.Network.TunnelCIDR = "100.83.0.0/24"
+	cfg.Listen.WireGuard = "127.0.0.1:0"
+	cfg.Security.PostQuantum.Mode = "auto"
+	cfg.Tunnels = []TunnelConfig{{Name: "reports", Target: "127.0.0.1:8080", VirtualPort: 18081, Allow: []string{"alice@corp.com"}}}
+	s := New(cfg, nil)
+	if err := s.StartUserspaceDataPlane(); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	ts := httptest.NewTLSServer(s.Handler())
+	defer ts.Close()
+	h := ts.Client()
+	info, err := h.Get(ts.URL + "/v1/info")
+	if err != nil {
+		t.Fatal(err)
+	}
+	io.Copy(io.Discard, info.Body)
+	info.Body.Close()
+	peer, err := wgnet.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := json.Marshal(protocol.OIDCAuthRequest{
+		Version: protocol.Version, SecurityPolicy: "auto", Timestamp: time.Now().UTC().Format(time.RFC3339),
+		WireGuardPublicKey: peer.Public, IssuerName: "test", IDToken: idp.token(t, map[string]any{"sub": "user1", "aud": "client-1", "email": "alice@corp.com", "email_verified": true}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequest(http.MethodPost, ts.URL+managedOIDCPath, bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	proof, err := pqsession.ClientProof(info.TLS, managedOIDCPath, body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set(pqsession.Header, proof)
+	res, err := h.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("managed OIDC returned %d", res.StatusCode)
+	}
+	var out protocol.AuthResponse
+	if err := json.NewDecoder(res.Body).Decode(&out); err != nil {
+		t.Fatal(err)
+	}
+	if out.ManagedSecurity == nil || out.Method != "oidc" || len(out.Tunnels) != 1 || out.Tunnels[0].Name != "reports" {
+		t.Fatal("missing OIDC grant or protected session")
+	}
+	principal := principalBinding(sessionRequest{Method: "oidc", OIDCIssuer: idp.server.URL, OIDCSubject: "user1"})
+	_, confirmation, err := pqsession.Establish(res.TLS, pqsession.Scope{ClientPolicy: "auto", ServerPolicy: "auto", Session: out.SessionID, Principal: principal, Method: "oidc", ClientKey: peer.Public, ServerKey: out.ServerPublicKey, Lane: "parent", Capabilities: out.TransportCapabilities})
+	if err != nil || confirmation != out.ManagedSecurity.Confirmation {
+		t.Fatal("confirmation failed for verified issuer and subject")
 	}
 }

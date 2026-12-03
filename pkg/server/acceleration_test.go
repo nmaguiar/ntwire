@@ -149,7 +149,7 @@ func TestAccelerationConfigAndCLIOverride(t *testing.T) {
 	config := SampleConfig()
 	for _, mode := range []string{"auto", "off", "required", "invalid"} {
 		t.Run(mode, func(t *testing.T) {
-			raw := strings.Replace(config, "mode: auto ", "mode: "+mode+" ", 1)
+			raw := strings.Replace(config, "acceleration:\n  mode: auto ", "acceleration:\n  mode: "+mode+" ", 1)
 			raw = strings.Replace(raw, "allow_auto: false", "allow_auto: true", 1)
 			c, err := ParseConfig([]byte(raw), t.TempDir())
 			if mode == "invalid" {

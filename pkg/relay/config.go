@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nmaguiar/ntwire/internal/pqidentity"
 	"github.com/nmaguiar/ntwire/pkg/configguide"
 	"github.com/nmaguiar/ntwire/pkg/logging"
 	"github.com/nmaguiar/ntwire/pkg/sshkey"
@@ -19,6 +20,11 @@ import (
 )
 
 type Config struct {
+	Security struct {
+		PostQuantum struct {
+			Mode string `yaml:"mode,omitempty"`
+		} `yaml:"post_quantum,omitempty"`
+	} `yaml:"security,omitempty"`
 	Listen struct {
 		Public string `yaml:"public"`
 		Agents string `yaml:"agents"`
@@ -123,6 +129,7 @@ type KubernetesConfig struct {
 }
 
 type RegistrationConfig struct {
+	PQPublicKey     string `yaml:"pq_public_key,omitempty"`
 	Name            string `yaml:"name"`
 	PublicKey       string `yaml:"public_key"`
 	Listen          string `yaml:"listen"`
@@ -153,6 +160,9 @@ listen:
     congestion   : ""                      # TCP_CONGESTION algorithm, e.g. bbr (needs the kernel module); empty keeps the system default
     notsent_lowat: 0                       # TCP_NOTSENT_LOWAT bytes, e.g. 131072, to bound send-queue latency; 0 keeps the system default
 
+security:
+  post_quantum:
+    mode: auto                              # required restricts the agents listener to hybrid groups
 tls:                                        # applies to listen.agents only
   cert_file: ""                            # PEM certificate; set together with key_file, or leave both empty for a generated self-signed certificate
   key_file: ""                             # PEM private key paired with cert_file; required whenever cert_file is set
@@ -356,6 +366,11 @@ func LoadConfig(path string) (Config, error) {
 	if err = decoder.Decode(&c); err != nil {
 		return c, err
 	}
+	switch c.Security.PostQuantum.Mode {
+	case "", "auto", "required", "disabled":
+	default:
+		return c, fmt.Errorf("unknown security.post_quantum.mode")
+	}
 	if err = c.Listen.TCP.Validate(); err != nil {
 		return c, fmt.Errorf("listen.tcp: %w", err)
 	}
@@ -533,7 +548,12 @@ func ParseRegistrations(cfgs []RegistrationConfig) ([]Registration, error) {
 		if err != nil {
 			return nil, fmt.Errorf("registration %q: invalid public_key: %w", r.Name, err)
 		}
-		out = append(out, Registration{Name: r.Name, PublicKey: key, Listen: r.Listen})
+		if r.PQPublicKey != "" {
+			if _, err := pqidentity.Public(r.PQPublicKey); err != nil {
+				return nil, err
+			}
+		}
+		out = append(out, Registration{PQPublicKey: r.PQPublicKey, Name: r.Name, PublicKey: key, Listen: r.Listen})
 	}
 	return out, nil
 }

@@ -650,3 +650,5 @@ PAC URLs work only when there is one configured tenant and one advertised target
 namespace. Multi-tenant unscoped requests fail closed with 404. Target names are
 unique within a tenant, and generated JavaScript encodes all string values.
 The normal tenant public passthrough URL still serves that origin server's PAC.
+
+The agents listener uses TLS 1.3. Set `security.post_quantum.mode: required` in relay YAML to restrict its groups to hybrid exchanges. A separately enrolled ML-DSA companion can authenticate registration. Origin-to-client WireGuard PSKs stay outside the relay. [Relay and origin identities](POST-QUANTUM-SECURITY.md#provision-independent-identities)

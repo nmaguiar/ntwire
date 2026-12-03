@@ -71,6 +71,7 @@ func (o Options) legacyCarrierRetry(response protocol.AuthResponse, err error) (
 	if !o.AdaptiveFallback || response.Adaptive == nil || !errors.Is(err, errAdaptiveCarrierUnavailable) {
 		return o, false
 	}
+	o.requirePrevious = o.requirePrevious || response.ManagedSecurity != nil
 	o.AdaptiveCarrier = false
 	o.AdaptiveFallback = false
 	return o, protocol.ValidateRequiredCapabilities(transportCapabilitiesFor(o), response.RequiredTransportCapabilities) == nil

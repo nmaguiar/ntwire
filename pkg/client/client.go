@@ -5,6 +5,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/subtle"
 	"crypto/tls"
@@ -13,19 +15,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/nmaguiar/ntwire/internal/localproxy"
-	"github.com/nmaguiar/ntwire/pkg/browseropen"
-	"github.com/nmaguiar/ntwire/pkg/buildinfo"
-	"github.com/nmaguiar/ntwire/pkg/client/webui"
-	"github.com/nmaguiar/ntwire/pkg/instructions"
-	"github.com/nmaguiar/ntwire/pkg/oidcclient"
-	"github.com/nmaguiar/ntwire/pkg/pac"
-	"github.com/nmaguiar/ntwire/pkg/portal"
-	"github.com/nmaguiar/ntwire/pkg/protocol"
-	"github.com/nmaguiar/ntwire/pkg/sshkey"
-	"github.com/nmaguiar/ntwire/pkg/wgnet"
-	"github.com/nmaguiar/ntwire/pkg/wstransport"
-	"golang.org/x/net/proxy"
 	"io"
 	"log/slog"
 	"net"
@@ -42,6 +31,22 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/nmaguiar/ntwire/internal/localproxy"
+	"github.com/nmaguiar/ntwire/internal/pqidentity"
+	"github.com/nmaguiar/ntwire/internal/pqsession"
+	"github.com/nmaguiar/ntwire/internal/tlspolicy"
+	"github.com/nmaguiar/ntwire/pkg/browseropen"
+	"github.com/nmaguiar/ntwire/pkg/buildinfo"
+	"github.com/nmaguiar/ntwire/pkg/client/webui"
+	"github.com/nmaguiar/ntwire/pkg/instructions"
+	"github.com/nmaguiar/ntwire/pkg/oidcclient"
+	"github.com/nmaguiar/ntwire/pkg/pac"
+	"github.com/nmaguiar/ntwire/pkg/portal"
+	"github.com/nmaguiar/ntwire/pkg/protocol"
+	"github.com/nmaguiar/ntwire/pkg/sshkey"
+	"github.com/nmaguiar/ntwire/pkg/wgnet"
+	"github.com/nmaguiar/ntwire/pkg/wstransport"
+	"golang.org/x/net/proxy"
 	"gopkg.in/yaml.v3"
 )
 
@@ -88,6 +93,12 @@ func Authenticate(url, keyPath string, info protocol.ClientInfo) (protocol.AuthR
 
 // Options controls the client-side TLS and connection lifecycle.
 type Options struct {
+	CompanionKeyFile string
+	PostQuantumMode  string
+	OriginPin        string
+	managed          *managedAttempt
+	peerKeys         *pqsession.Keys
+	requirePrevious  bool
 	// BrowserArgs supplies literal extra switches for SOCKS browser launches only.
 	BrowserArgs        []string
 	BrowserProfilesDir string
@@ -596,6 +607,9 @@ func proxyFunc(o Options) (func(*http.Request) (*urlpkg.URL, error), error) {
 
 // resilientHTTPClient creates an http.Client configured with custom TLS, proxy, and dialer.
 func resilientHTTPClient(tlsConfig *tls.Config, proxy func(*http.Request) (*urlpkg.URL, error), dialContext func(context.Context, string, string) (net.Conn, error)) *http.Client {
+	if tlsConfig != nil {
+		tlsConfig.CurvePreferences = tlspolicy.Groups()
+	}
 	transport := &http.Transport{Proxy: proxy, TLSClientConfig: tlsConfig, DialContext: dialContext}
 	// Bound the complete request, including response-body reads. A vanished
 	// network can leave TCP open indefinitely and otherwise stall renewLoop
@@ -824,13 +838,16 @@ func NormalizeServerURL(raw string) (string, error) {
 // was established with, so reconnect can redo the same choice deterministically
 // instead of re-deciding (and potentially picking a different issuer).
 type authResult struct {
+	managed  *managedAttempt
 	response protocol.AuthResponse
 	method   string // "ssh" or "oidc"
 	issuer   string // oidc only
 }
 
 func fetchInfo(h *http.Client, base string) (protocol.InfoResponse, error) {
-	resp, err := h.Get(base + "/v1/info")
+	discovery := *h
+	discovery.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	resp, err := discovery.Get(base + "/v1/info")
 	if err != nil {
 		return protocol.InfoResponse{}, err
 	}
@@ -841,6 +858,9 @@ func fetchInfo(h *http.Client, base string) (protocol.InfoResponse, error) {
 	var out protocol.InfoResponse
 	if err = json.NewDecoder(resp.Body).Decode(&out); err != nil {
 		return protocol.InfoResponse{}, err
+	}
+	if resp.TLS != nil && len(resp.TLS.PeerCertificates) > 0 {
+		out.ObservedOrigin = certificateFingerprint(resp.TLS.PeerCertificates[0])
 	}
 	if out.Version != protocol.Version {
 		return protocol.InfoResponse{}, fmt.Errorf("server uses unsupported protocol version %d", out.Version)
@@ -1031,16 +1051,63 @@ func decideMethod(o Options, keyPath string, info protocol.InfoResponse) (method
 // original cost; pinnedMethod/pinnedIssuer let reconnect redo the exact
 // method a session started with instead of re-deciding.
 func authenticateAny(h *http.Client, base, keyPath string, info protocol.ClientInfo, wgPublic string, o Options, pinnedMethod, pinnedIssuer string) (authResult, error) {
-	if pinnedMethod == "ssh" {
+	if o.PostQuantumMode == "" {
+		o.PostQuantumMode = os.Getenv("NTWIRE_POST_QUANTUM_MODE")
+	}
+	if o.OriginPin == "" {
+		o.OriginPin = os.Getenv("NTWIRE_ORIGIN_PIN")
+	}
+	if o.PostQuantumMode != "" && o.PostQuantumMode != "auto" && o.PostQuantumMode != "required" && o.PostQuantumMode != "disabled" {
+		return authResult{}, errors.New("invalid post-quantum mode")
+	}
+	var floors managedFloors
+	if o.PostQuantumMode != "disabled" {
+		var err error
+		floors, err = managedFloorLocations(o.KnownServersFile, base)
+		if err != nil {
+			return authResult{}, err
+		}
+		observed, err := floors.established()
+		if err != nil {
+			return authResult{}, err
+		}
+		o.requirePrevious = o.requirePrevious || observed
+		o.OriginPin, err = floors.originPin(o.OriginPin)
+		if err != nil {
+			return authResult{}, err
+		}
+	}
+	if o.PostQuantumMode == "required" && o.OriginPin == "" {
+		return authResult{}, errors.New("required post-quantum security needs an independently verified --origin-pin")
+	}
+	if pinnedMethod == "ssh" && o.OriginPin == "" && (o.QueryOnly && o.CompanionKeyFile == "" || o.PostQuantumMode == "disabled" || o.Insecure || !strings.HasPrefix(base, "https://")) && !o.requirePrevious && o.PostQuantumMode != "required" {
 		if o.Logger != nil {
 			o.Logger.Debug("authenticating", "method", "ssh")
 		}
 		r, err := authenticateSSH(h, base, keyPath, info, wgPublic, o)
 		return authResult{response: r, method: "ssh"}, err
 	}
-	serverInfo, err := fetchInfo(h, base)
+	var serverInfo protocol.InfoResponse
+	var err error
+	if o.OriginPin != "" {
+		if o.Insecure || o.PostQuantumMode == "disabled" || !strings.HasPrefix(base, "https://") {
+			return authResult{}, errors.New("an origin pin requires verified HTTPS and managed security")
+		}
+		o.managed = &managedAttempt{policy: pqsession.EffectivePolicy(o.PostQuantumMode), origin: o.OriginPin, inner: true, floors: floors}
+		serverInfo, err = o.managed.discover(h, base)
+	} else {
+		serverInfo, err = fetchInfo(h, base)
+	}
 	if err != nil {
 		return authResult{}, err
+	}
+	if o.managed == nil {
+		canUse := !o.Insecure && o.PostQuantumMode != "disabled" && serverInfo.ManagedOrigin != "" && serverInfo.ManagedOrigin == serverInfo.ObservedOrigin
+		if canUse {
+			o.managed = &managedAttempt{policy: pqsession.EffectivePolicy(o.PostQuantumMode), origin: serverInfo.ObservedOrigin, floors: floors}
+		} else if o.requirePrevious || o.PostQuantumMode == "required" {
+			return authResult{}, errors.New("authenticated hybrid WireGuard establishment unavailable")
+		}
 	}
 	method, issuerName := pinnedMethod, pinnedIssuer
 	if method == "" {
@@ -1053,17 +1120,20 @@ func authenticateAny(h *http.Client, base, keyPath string, info protocol.ClientI
 	if o.Logger != nil {
 		o.Logger.Debug("authenticating", "method", method, "issuer", issuerName)
 	}
+	if o.CompanionKeyFile != "" && method != "ssh" {
+		return authResult{}, errors.New("companion identity requires SSH authentication")
+	}
 	switch method {
 	case "ssh":
 		r, err := authenticateSSH(h, base, keyPath, info, wgPublic, o)
-		return authResult{response: r, method: "ssh"}, err
+		return authResult{managed: o.managed, response: r, method: "ssh"}, err
 	case "oidc":
 		iss, err := selectIssuer(serverInfo, issuerName)
 		if err != nil {
 			return authResult{}, err
 		}
 		r, err := authenticateOIDC(h, base, iss, info, wgPublic, o)
-		return authResult{response: r, method: "oidc", issuer: iss.Name}, err
+		return authResult{managed: o.managed, response: r, method: "oidc", issuer: iss.Name}, err
 	default:
 		return authResult{}, fmt.Errorf("unknown authentication method %q", method)
 	}
@@ -1089,8 +1159,12 @@ func authenticateOIDC(h *http.Client, base string, issuer protocol.OIDCIssuerInf
 		QueryOnly:             o.QueryOnly,
 		TunnelMTU:             o.TunnelMTU,
 	}
+	if o.managed != nil {
+		r.SecurityPolicy = o.managed.policy
+	}
 	b, _ := json.Marshal(r)
-	resp, err := h.Post(base+"/v1/auth/oidc", "application/json", bytes.NewReader(b))
+	resp, cleanup, err := postAuthentication(h, base, "/v1/auth/oidc", func(*tls.ConnectionState) ([]byte, error) { return b, nil }, o.managed)
+	defer cleanup()
 	if err != nil {
 		return protocol.AuthResponse{}, err
 	}
@@ -1101,6 +1175,11 @@ func authenticateOIDC(h *http.Client, base string, issuer protocol.OIDCIssuerInf
 	var out protocol.AuthResponse
 	if err = json.NewDecoder(resp.Body).Decode(&out); err != nil {
 		return protocol.AuthResponse{}, err
+	}
+	if !o.QueryOnly {
+		if err := o.managed.finish(resp, out, wgPublic); err != nil {
+			return protocol.AuthResponse{}, err
+		}
 	}
 	if err := validateAuthResponseCapabilities(out, o); err != nil {
 		return protocol.AuthResponse{}, err
@@ -1134,16 +1213,54 @@ func authenticateSSH(h *http.Client, url, keyPath string, info protocol.ClientIn
 		return protocol.AuthResponse{}, err
 	}
 	r := protocol.AuthRequest{Version: protocol.Version, PublicKey: pub, WireGuardPublicKey: wgPublic, Timestamp: time.Now().UTC().Format(time.RFC3339), Nonce: base64.RawURLEncoding.EncodeToString(n), Info: info, TransportCapabilities: transportCapabilitiesFor(o), QueryOnly: o.QueryOnly, TunnelMTU: o.TunnelMTU}
-	p, err := protocol.SigningPayload(r)
-	if err != nil {
-		return protocol.AuthResponse{}, err
+	if o.managed != nil {
+		r.SecurityPolicy = o.managed.policy
+		r.Nonce = pqsession.Suite + "." + r.Nonce
 	}
-	r.Signature, err = sshkey.SignFileWithPassphrase(keyPath, p, []byte(o.KeyPassphrase))
-	if err != nil {
-		return protocol.AuthResponse{}, err
+	var companion *mldsa.PrivateKey
+	if o.CompanionKeyFile != "" {
+		companion, err = pqidentity.Load(o.CompanionKeyFile)
+		if err != nil {
+			return protocol.AuthResponse{}, err
+		}
+		r.PQKeyID = pqidentity.ID(companion.PublicKey())
 	}
-	b, _ := json.Marshal(r)
-	resp, err := h.Post(strings.TrimRight(url, "/")+"/v1/auth", "application/json", bytes.NewReader(b))
+	if o.managed != nil && len(o.managed.floors) > 0 {
+		public, _, err := sshkey.ParsePublicString(pub)
+		if err != nil {
+			return protocol.AuthResponse{}, err
+		}
+		o.managed.companionProperty = companionFloorName(sshkey.Fingerprint(public))
+		if err := o.managed.floors.check(o.managed.companionProperty, r.PQKeyID); err != nil {
+			return protocol.AuthResponse{}, err
+		}
+	}
+	encode := func(cs *tls.ConnectionState) ([]byte, error) {
+		if cs != nil {
+			binding, err := pqsession.SSHBinding(cs, r.Nonce, wgPublic)
+			if err != nil {
+				return nil, err
+			}
+			r.ChannelBinding = binding
+		}
+		p, err := protocol.SigningPayload(r)
+		if err != nil {
+			return nil, err
+		}
+		if companion != nil {
+			r.PQSignature, err = pqidentity.Sign(companion, pqidentity.SSH, p)
+			if err != nil {
+				return nil, err
+			}
+		}
+		r.Signature, err = sshkey.SignFileWithPassphrase(keyPath, p, []byte(o.KeyPassphrase))
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(r)
+	}
+	resp, cleanup, err := postAuthentication(h, strings.TrimRight(url, "/"), "/v1/auth", encode, o.managed)
+	defer cleanup()
 	if err != nil {
 		return protocol.AuthResponse{}, err
 	}
@@ -1154,6 +1271,14 @@ func authenticateSSH(h *http.Client, url, keyPath string, info protocol.ClientIn
 	var out protocol.AuthResponse
 	if err = json.NewDecoder(resp.Body).Decode(&out); err != nil {
 		return protocol.AuthResponse{}, err
+	}
+	if out.VerifiedCompanion != r.PQKeyID {
+		return protocol.AuthResponse{}, errors.New("SSH companion verification was not confirmed")
+	}
+	if !o.QueryOnly {
+		if err := o.managed.finish(resp, out, wgPublic); err != nil {
+			return protocol.AuthResponse{}, err
+		}
 	}
 	if err := validateAuthResponseCapabilities(out, o); err != nil {
 		return protocol.AuthResponse{}, err
@@ -1463,10 +1588,20 @@ func ConnectWithOptions(url, keyPath string, info protocol.ClientInfo, options O
 	if err != nil {
 		return nil, err
 	}
+	if options.PostQuantumMode == "" {
+		options.PostQuantumMode = os.Getenv("NTWIRE_POST_QUANTUM_MODE")
+	}
+	if options.OriginPin == "" {
+		options.OriginPin = os.Getenv("NTWIRE_ORIGIN_PIN")
+	}
 	authStart := time.Now()
 	auth, err := authenticateAny(h, url, keyPath, info, key.Public, options, "", "")
 	if err != nil {
 		return nil, err
+	}
+	if auth.managed != nil {
+		options.peerKeys = auth.managed.keys
+
 	}
 	r := auth.response
 	network, err := newConnectionNetwork(context.Background(), r, key.Private, url, h, options)
@@ -1474,12 +1609,16 @@ func ConnectWithOptions(url, keyPath string, info protocol.ClientInfo, options O
 		auth, err = authenticateAny(h, url, keyPath, info, key.Public, fallback, auth.method, auth.issuer)
 		if err == nil {
 			r = auth.response
+			if auth.managed != nil {
+				fallback.peerKeys = auth.managed.keys
+			}
 			network, err = newConnectionNetwork(context.Background(), r, key.Private, url, h, fallback)
 		}
 	}
 	if err != nil {
 		return nil, err
 	}
+	options.peerKeys = nil
 	st, hybrid, multipath := network.stack, network.hybrid, network.multipath
 	clientIP, serverIP := network.clientIP, network.serverIP
 	useWS, udpEndpoint, mismatch := network.useWS, network.udpEndpoint, network.mismatch
@@ -2118,12 +2257,14 @@ func (c *Connection) reconnect() error {
 		return fmt.Errorf("connection is closed")
 	}
 	public := c.Stack.PublicKey()
+	options := c.options
+	options.requirePrevious = c.network != nil && c.network.managed != nil
 	method, issuer := c.method, c.issuer
 	c.mu.Unlock()
 	info := c.connectionInfo()
 	info.Reconnections++
 	started := time.Now()
-	auth, err := authenticateAny(c.http, c.base, c.keyPath, info, public, c.options, method, issuer)
+	auth, err := authenticateAny(c.http, c.base, c.keyPath, info, public, options, method, issuer)
 	if err != nil {
 		return err
 	}
@@ -2148,6 +2289,10 @@ func (c *Connection) renew() error {
 	b, _ := json.Marshal(protocol.RenewRequest{Info: c.connectionInfo()})
 	c.mu.Lock()
 	token := c.token
+	var keys *pqsession.Keys
+	if c.network != nil {
+		keys = c.network.managed
+	}
 	if c.network != nil && c.network.adaptive != nil {
 		a := c.network.adaptive
 		if a.httpBootstrap != "" && !a.bind.HasQualifiedPath(a.lane, a.httpBootstrap) {
@@ -2159,6 +2304,9 @@ func (c *Connection) renew() error {
 	req, err := http.NewRequest(http.MethodPost, c.base+"/v1/renew", bytes.NewReader(b))
 	if err != nil {
 		return err
+	}
+	if keys != nil {
+		req.Header.Set(pqsession.RenewalHeader, keys.RenewalProof(pqsession.RenewalRequest, token, b))
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Content-Type", "application/json")
@@ -2178,7 +2326,20 @@ func (c *Connection) renew() error {
 		return fmt.Errorf("session renewal failed: %s", resp.Status)
 	}
 	var out protocol.AuthResponse
-	if err = json.NewDecoder(resp.Body).Decode(&out); err != nil {
+	if keys != nil {
+		const maxRenewalResponse = 16 << 20
+		raw, err := io.ReadAll(io.LimitReader(resp.Body, maxRenewalResponse+1))
+		if err != nil {
+			return err
+		}
+		defer clear(raw)
+		if len(raw) > maxRenewalResponse || !hmac.Equal([]byte(keys.RenewalProof(pqsession.RenewalResponse, token, raw)), []byte(resp.Header.Get(pqsession.RenewalHeader))) {
+			return errors.New("managed renewal response confirmation failed")
+		}
+		if err := json.Unmarshal(raw, &out); err != nil {
+			return err
+		}
+	} else if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
 		return err
 	}
 	c.mu.Lock()
@@ -2571,9 +2732,10 @@ type WebTunnel struct {
 // status UI (see Connection.webStatus and FetchWebStatus), exported so
 // other callers (e.g. the CLI's list/status commands) can decode it.
 type WebStatus struct {
-	BrowserProfilesDir string `json:"browser_profiles_dir,omitempty"`
-	Connected          bool   `json:"connected"`
-	Server             string `json:"server"`
+	Security           SecurityState `json:"security"`
+	BrowserProfilesDir string        `json:"browser_profiles_dir,omitempty"`
+	Connected          bool          `json:"connected"`
+	Server             string        `json:"server"`
 	// ServerName is Connection.DisplayName(): the operator-configured
 	// listen.name, or the host:port connected to when that was left unset.
 	// It is what the status UI shows to tell several running clients apart.
@@ -2674,10 +2836,68 @@ type ExpirationState struct {
 // client security capabilities. It never includes tokens, identities, keys,
 // or TLS material.
 type SecurityState struct {
-	TransportCapabilities         []string `json:"transport_capabilities,omitempty"`
-	RequiredTransportCapabilities []string `json:"required_transport_capabilities,omitempty"`
-	InsecureTLS                   bool     `json:"insecure_tls"`
-	ListenerBindAddress           string   `json:"listener_bind_address,omitempty"`
+	EstablishmentTLS              string    `json:"establishment_tls,omitempty"`
+	OriginPublicKeyAlgorithm      string    `json:"origin_public_key_algorithm,omitempty"`
+	OriginTrust                   string    `json:"psk_origin_trust,omitempty"`
+	ActiveSessionEpoch            uint64    `json:"active_session_epoch,omitempty"`
+	WireGuardState                string    `json:"wireguard_state"`
+	Identity                      string    `json:"client_authentication,omitempty"`
+	Mechanism                     string    `json:"psk_establishment,omitempty"`
+	KeyExchangeGroup              string    `json:"psk_key_exchange_group,omitempty"`
+	CompatibilityReason           string    `json:"compatibility_reason,omitempty"`
+	EstablishedAt                 time.Time `json:"psk_established_at,omitzero"`
+	ManagedPSKInstalled           bool      `json:"managed_psk_installed"`
+	PostQuantumMode               string    `json:"post_quantum_mode"`
+	TransportCapabilities         []string  `json:"transport_capabilities,omitempty"`
+	RequiredTransportCapabilities []string  `json:"required_transport_capabilities,omitempty"`
+	InsecureTLS                   bool      `json:"insecure_tls"`
+	ListenerBindAddress           string    `json:"listener_bind_address,omitempty"`
+}
+
+func (c *Connection) securityLocked() SecurityState {
+	sec := SecurityState{TransportCapabilities: append([]string(nil), c.Response.TransportCapabilities...), RequiredTransportCapabilities: append([]string(nil), c.Response.RequiredTransportCapabilities...), InsecureTLS: c.options.Insecure, ListenerBindAddress: c.bindAddr}
+	sec.ManagedPSKInstalled = c.network != nil && c.network.managed != nil
+	sec.PostQuantumMode = c.options.PostQuantumMode
+	if sec.PostQuantumMode == "" {
+		sec.PostQuantumMode = "auto"
+	}
+	if sec.ManagedPSKInstalled {
+		sec.EstablishmentTLS = "TLS 1.3"
+		sec.OriginPublicKeyAlgorithm = c.network.managed.PeerIdentityAlgorithm()
+		sec.KeyExchangeGroup = c.network.managed.Group()
+		sec.EstablishedAt = c.network.managed.EstablishedAt()
+	} else {
+		switch {
+		case sec.PostQuantumMode == "disabled":
+			sec.CompatibilityReason = "disabled by policy"
+		case c.options.Insecure:
+			sec.CompatibilityReason = "TLS verification disabled"
+		default:
+			sec.CompatibilityReason = "no authenticated managed origin advertised"
+		}
+	}
+
+	sec.Identity = c.method
+	if c.Response.VerifiedCompanion != "" {
+		sec.Identity = "SSH plus ML-DSA-65"
+	}
+	if sec.ManagedPSKInstalled {
+		sec.WireGuardState = c.network.keyState()
+		if sec.WireGuardState == "hybrid-pq" {
+			sec.ActiveSessionEpoch = 1
+		}
+		sec.Mechanism = "TLS exporter"
+		sec.OriginTrust = "outer-tls"
+		if c.network.managed.PinnedOrigin() {
+			sec.Mechanism = "pinned inner TLS exporter"
+			sec.OriginTrust = "pinned-inner-tls"
+		}
+	} else if sec.PostQuantumMode == "disabled" {
+		sec.WireGuardState = "disabled"
+	} else {
+		sec.WireGuardState = "classical-compatible"
+	}
+	return sec
 }
 
 // State returns a complete race-free snapshot for API consumers. Callers must
@@ -2708,7 +2928,7 @@ func (c *Connection) State() ConnectionState {
 		},
 		Reconnect:     c.reconnectState,
 		Expiration:    ExpirationState{TTLSeconds: c.Response.TTLSeconds},
-		Security:      SecurityState{TransportCapabilities: append([]string(nil), c.Response.TransportCapabilities...), RequiredTransportCapabilities: append([]string(nil), c.Response.RequiredTransportCapabilities...), InsecureTLS: c.options.Insecure, ListenerBindAddress: c.bindAddr},
+		Security:      c.securityLocked(),
 		LatencyMillis: c.latencyMillis.Load(),
 		Reconnections: c.reconnections.Load(),
 	}
@@ -2757,7 +2977,7 @@ func (c *Connection) webStatus() WebStatus {
 		}
 		tunnels = append(tunnels, wt)
 	}
-	status := WebStatus{BrowserProfilesDir: opts.ProfilesDir, Connected: c.Stack != nil, Server: c.base, ServerName: c.displayName(), ConnectionType: c.currentTransportLocked().String(), Tunnels: tunnels, TTLSeconds: c.Response.TTLSeconds, LatencyMillis: c.latencyMillis.Load(), Reconnections: c.reconnections.Load(), PortalEnabled: c.Response.PortalEnabled, SettingsURL: c.options.SettingsURL}
+	status := WebStatus{Security: c.securityLocked(), BrowserProfilesDir: opts.ProfilesDir, Connected: c.Stack != nil, Server: c.base, ServerName: c.displayName(), ConnectionType: c.currentTransportLocked().String(), Tunnels: tunnels, TTLSeconds: c.Response.TTLSeconds, LatencyMillis: c.latencyMillis.Load(), Reconnections: c.reconnections.Load(), PortalEnabled: c.Response.PortalEnabled, SettingsURL: c.options.SettingsURL}
 	if c.multipath != nil {
 		status.Paths = c.multipath.Paths()
 		primary, _, dup := c.multipath.Scheduler().Select()

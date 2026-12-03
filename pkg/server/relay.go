@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/tls"
@@ -20,6 +21,8 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/nmaguiar/ntwire/internal/pqidentity"
+	"github.com/nmaguiar/ntwire/internal/tlspolicy"
 	"github.com/nmaguiar/ntwire/pkg/buildinfo"
 	"github.com/nmaguiar/ntwire/pkg/protocol"
 	"github.com/nmaguiar/ntwire/pkg/sshkey"
@@ -174,12 +177,21 @@ func newRelayAgent(cfg RelayConfig, log *slog.Logger, listener *relayListener) (
 	if log == nil {
 		log = slog.Default()
 	}
+	if cfg.postQuantumMode == "required" {
+		u, err := url.Parse(cfg.URL)
+		if err != nil || (u.Scheme != "https" && u.Scheme != "wss") || u.Host == "" {
+			return nil, errors.New("required relay security needs a TLS endpoint")
+		}
+	}
 	client, err := relayHTTPClient(cfg)
 	if err != nil {
 		return nil, err
 	}
 	if listener == nil {
 		listener = newRelayListener()
+	}
+	if cfg.postQuantumMode == "required" {
+		client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	}
 	return &RelayAgent{cfg: cfg, listener: listener, log: log, client: client, pendingAllocs: map[string]chan protocol.RelayUDPAllocateResponse{}}, nil
 }
@@ -248,6 +260,9 @@ func (a *RelayAgent) runOnce(ctx context.Context) (registered bool, err error) {
 	}
 	if resp.Error != "" {
 		return false, fmt.Errorf("relay registration rejected: %s (%s)", resp.Error, resp.Code)
+	}
+	if resp.VerifiedCompanion != req.PQKeyID {
+		return false, fmt.Errorf("relay companion verification was not confirmed")
 	}
 	if resp.Version != protocol.Version {
 		return false, fmt.Errorf("relay uses unsupported protocol version %d", resp.Version)
@@ -611,9 +626,23 @@ func (a *RelayAgent) registerRequest() (protocol.RelayRegisterRequest, error) {
 		ServerVersion: buildinfo.String(), Capabilities: relayAgentCapabilities(),
 		SocksTargets: a.getSocksTargets(),
 	}
+	var companion *mldsa.PrivateKey
+	if a.cfg.PQIdentityFile != "" {
+		companion, err = pqidentity.Load(a.cfg.PQIdentityFile)
+		if err != nil {
+			return req, err
+		}
+		req.PQKeyID = pqidentity.ID(companion.PublicKey())
+	}
 	payload, err := protocol.RelayRegisterPayload(req)
 	if err != nil {
 		return protocol.RelayRegisterRequest{}, err
+	}
+	if companion != nil {
+		req.PQSignature, err = pqidentity.Sign(companion, pqidentity.Relay, payload)
+		if err != nil {
+			return req, err
+		}
 	}
 	req.Signature, err = sshkey.SignFile(a.cfg.IdentityFile, payload)
 	if err != nil {
@@ -643,11 +672,11 @@ func (a *RelayAgent) Close() error {
 func relayHTTPClient(cfg RelayConfig) (*http.Client, error) {
 	dial := tcptune.DialContext(cfg.TCP) // nil (the default dialer) unless relay.tcp is set
 	if cfg.Fingerprint == "" {
-		return &http.Client{Transport: &http.Transport{DialContext: dial, TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12}}}, nil
+		return &http.Client{Transport: &http.Transport{DialContext: dial, TLSClientConfig: &tls.Config{CurvePreferences: tlspolicy.ForMode(cfg.postQuantumMode), MinVersion: tls.VersionTLS13}}}, nil
 	}
 	fp := cfg.Fingerprint
 	return &http.Client{Transport: &http.Transport{DialContext: dial, TLSClientConfig: &tls.Config{ // #nosec G402 -- verification is the pin below
-		InsecureSkipVerify: true, MinVersion: tls.VersionTLS12,
+		InsecureSkipVerify: true, CurvePreferences: tlspolicy.ForMode(cfg.postQuantumMode), MinVersion: tls.VersionTLS13,
 		VerifyConnection: func(cs tls.ConnectionState) error {
 			if len(cs.PeerCertificates) == 0 {
 				return fmt.Errorf("relay presented no certificate")

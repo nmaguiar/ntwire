@@ -116,3 +116,5 @@ both endpoints.
 4. Repeat recovery and legacy protocol checks for transport or forwarding
    changes. Check for response gaps, socket replacement and pre/post-outage
    progress. Run the ordinary [release checks](RELEASE.md) before shipping.
+
+The [post-quantum qualification report](POST-QUANTUM-QUALIFICATION.md#performance-measurements) records both the lower Darwin WSS median and the interleaved Linux VM comparison. The variance in these runs exceeds the proposed 2% regression budget.

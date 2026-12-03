@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/nmaguiar/ntwire/internal/localproxy"
+	"github.com/nmaguiar/ntwire/internal/pqsession"
 	"github.com/nmaguiar/ntwire/pkg/protocol"
 	"github.com/nmaguiar/ntwire/pkg/wgnet"
 )
@@ -139,13 +140,14 @@ func (c *laneConn) Close() error {
 func (c *laneConn) CloseWrite() error { return localproxy.CloseWrite(c.Conn) }
 
 type LaneStatus struct {
-	Anchor        bool   `json:"anchor,omitempty"`
-	Carrier       string `json:"carrier,omitempty"`
-	State         string `json:"state"`
-	ActiveFlows   int    `json:"active_flows"`
-	RelayMember   string `json:"relay_member,omitempty"`
-	RelayStandbys int    `json:"relay_standbys,omitempty"`
-	RelayDecision string `json:"relay_decision,omitempty"`
+	WireGuardState string `json:"wireguard_state,omitempty"`
+	Anchor         bool   `json:"anchor,omitempty"`
+	Carrier        string `json:"carrier,omitempty"`
+	State          string `json:"state"`
+	ActiveFlows    int    `json:"active_flows"`
+	RelayMember    string `json:"relay_member,omitempty"`
+	RelayStandbys  int    `json:"relay_standbys,omitempty"`
+	RelayDecision  string `json:"relay_decision,omitempty"`
 }
 
 func (c *Connection) laneDiagnosticsLocked() ([]LaneStatus, *LaneScalingStatus) {
@@ -172,7 +174,7 @@ func (c *Connection) laneStatusLocked() []LaneStatus {
 		} else if !a.laneReady(false) {
 			state = "recovering"
 		}
-		out := LaneStatus{Anchor: lane == n, Carrier: primary, State: state, ActiveFlows: lane.activeFlows}
+		out := LaneStatus{WireGuardState: lane.keyState(), Anchor: lane == n, Carrier: primary, State: state, ActiveFlows: lane.activeFlows}
 		if protocol.ValidCarrierID(primary) {
 			out.Carrier = protocol.CarrierRelayUDP
 		}
@@ -202,12 +204,18 @@ func (c *Connection) laneStatusLocked() []LaneStatus {
 }
 
 func newLaneRequest(generation uint64, key string) ([]byte, error) {
+	return laneRequest(generation, key, "", nil)
+}
+func laneRequest(generation uint64, key, retire string, keys *pqsession.Keys) ([]byte, error) {
 	var requestID protocol.CarrierID
 	if _, err := rand.Read(requestID[:]); err != nil {
 		return nil, err
 	}
-	return json.Marshal(protocol.LaneRequest{RequestID: base64.RawURLEncoding.EncodeToString(requestID[:]),
-		Generation: generation, WireGuardPublicKey: key})
+	r := protocol.LaneRequest{RequestID: base64.RawURLEncoding.EncodeToString(requestID[:]), Generation: generation, WireGuardPublicKey: key}
+	if keys != nil {
+		r.Confirmation = keys.LaneProof(r.RequestID, generation, key, retire)
+	}
+	return json.Marshal(r)
 }
 
 // openAdaptiveLane provisions a standalone stack on the current parent.
@@ -236,7 +244,7 @@ func (c *Connection) openAdaptiveLaneFor(ctx context.Context, expected *connecti
 	if err != nil {
 		return nil, err
 	}
-	body, err := newLaneRequest(parent.Adaptive.AuthGeneration, key.Public)
+	body, err := laneRequest(parent.Adaptive.AuthGeneration, key.Public, "", n.managed)
 	if err != nil {
 		return nil, err
 	}
@@ -287,7 +295,9 @@ func (c *Connection) openAdaptiveLaneFor(ctx context.Context, expected *connecti
 	childAuth.RequiredTransportCapabilities = nil
 	childAuth.TunnelIP = descriptor.TunnelIP
 	childAuth.TTLSeconds = descriptor.TTLSeconds
-	child, err := newConnectionNetwork(ctx, childAuth, key.Private, a.base, a.control, c.options)
+	options := c.options
+	options.peerKeys = n.managed
+	child, err := newConnectionNetwork(ctx, childAuth, key.Private, a.base, a.control, options)
 	if err != nil {
 		return nil, err
 	}
@@ -455,7 +465,7 @@ func (n *connectionNetwork) closeChild() error {
 
 func deleteAdaptiveLane(ctx context.Context, a *adaptiveCarrierClient, id string) error {
 	info, bearer, _ := a.credentials()
-	body, err := newLaneRequest(info.AuthGeneration, "")
+	body, err := laneRequest(info.AuthGeneration, "", id, a.managed)
 	if err != nil {
 		return err
 	}

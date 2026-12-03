@@ -638,3 +638,5 @@ The [Phase 1 results](PERFORMANCE.md#phase-1-no-go-decisions) document
 the WSS send-buffer comparisons. A smaller threshold can make socket
 writes wait earlier and reduce throughput on a higher-RTT path. Use zero to restore the system default for new
 connections after restarting the listener.
+
+For TLS passthrough and terminating ingresses, see [origin trust, Secret mounts and deployment examples](POST-QUANTUM-SECURITY.md#deployment-examples).

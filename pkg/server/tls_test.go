@@ -2,13 +2,85 @@ package server
 
 import (
 	"bytes"
+	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
+
+func TestRequiredOriginCertificateStartupAndReload(t *testing.T) {
+	var cfg Config
+	cfg.Security.PostQuantum.Mode = "required"
+	cfg.TLS.Ephemeral = true
+	if _, err := NewTLSManager(cfg); err == nil {
+		t.Fatal("started without an inner identity")
+	}
+	auto := cfg
+	auto.Security.PostQuantum.Mode = "auto"
+	s := New(auto, nil)
+	t.Cleanup(s.Close)
+	noOrigin, err := NewTLSManager(auto)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.SetTLSManager(noOrigin)
+	if s.reload(cfg) || s.Config.Security.PostQuantum.Mode != "auto" {
+		t.Fatal("accepted a required policy reload without an inner identity")
+	}
+	dir := t.TempDir()
+	cfg.TLS.OriginKeyFile = filepath.Join(dir, "origin.key")
+	if _, err := GenerateOriginIdentity(cfg.TLS.OriginKeyFile); err != nil {
+		t.Fatal(err)
+	}
+	cfg.TLS.OriginCertFile = cfg.TLS.OriginKeyFile + ".crt"
+	cfg.TLS.CertFile, cfg.TLS.KeyFile = cfg.TLS.OriginCertFile, cfg.TLS.OriginKeyFile
+	if _, err := NewTLSManager(cfg); err == nil {
+		t.Fatal("started with a shared inner and outer identity")
+	}
+	cfg.TLS.CertFile, cfg.TLS.KeyFile = "", ""
+	manager, err := NewTLSManager(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := manager.cert.Load().inner
+	leaf, err := x509.ParseCertificate(old.Certificate[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	leaf.NotBefore = time.Now().Add(-2 * time.Hour)
+	leaf.NotAfter = time.Now().Add(-time.Hour)
+	der, err := x509.CreateCertificate(rand.Reader, leaf, leaf, leaf.PublicKey, old.PrivateKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cfg.TLS.OriginCertFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.reload(true); err == nil || manager.cert.Load().inner != old {
+		t.Fatal("expired origin replaced the active certificate")
+	}
+	newKey := filepath.Join(dir, "replacement.key")
+	newPin, err := GenerateOriginIdentity(newKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for from, to := range map[string]string{newKey: cfg.TLS.OriginKeyFile, newKey + ".crt": cfg.TLS.OriginCertFile} {
+		if err := os.Rename(from, to); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := manager.reload(true); err != nil {
+		t.Fatal(err)
+	}
+	pair, err := manager.innerCertificate(nil)
+	if err != nil || certPin(pair) != newPin {
+		t.Fatalf("replacement origin was not activated: %v", err)
+	}
+}
 
 // genCertFiles writes a freshly generated self-signed cert/key PEM pair to
 // dir and returns their paths. Each call produces distinct DER bytes (the

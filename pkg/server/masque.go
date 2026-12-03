@@ -23,7 +23,10 @@ const maxMASQUECSRSize = 16 << 10
 // This endpoint intentionally uses the existing authenticated control channel;
 // the resulting certificate is for the separate mTLS relay listener only.
 func (s *Server) masqueCertificate(w http.ResponseWriter, r *http.Request) {
-	if !s.Config.MASQUE.Enabled {
+	s.mu.Lock()
+	config := s.Config.MASQUE
+	s.mu.Unlock()
+	if !config.Enabled {
 		http.NotFound(w, r)
 		return
 	}
@@ -37,12 +40,16 @@ func (s *Server) masqueCertificate(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusUnauthorized, protocol.ErrorInvalidRequest, "valid session required")
 		return
 	}
+	if !s.permitsNativeMASQUE(session) {
+		fail(w, http.StatusForbidden, protocol.ErrorNotAllowed, "managed WireGuard protection requires a WireGuard data path")
+		return
+	}
 	var req protocol.MASQUECertificateRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxMASQUECSRSize)).Decode(&req); err != nil {
 		fail(w, http.StatusBadRequest, protocol.ErrorInvalidRequest, "invalid certificate request")
 		return
 	}
-	certificate, issuer, expires, err := issueMASQUECertificate(s.Config.MASQUE, req.CSRPEM, session.ID, session.Expires, time.Now())
+	certificate, issuer, expires, err := issueMASQUECertificate(config, req.CSRPEM, session.ID, session.Expires, time.Now())
 	if err != nil {
 		s.log.Warn("MASQUE certificate request rejected", "error", err)
 		fail(w, http.StatusBadRequest, protocol.ErrorInvalidRequest, "certificate request rejected")
@@ -110,4 +117,12 @@ func loadMASQUEIssuer(certFile, keyFile string) (*tls.Certificate, error) {
 		return nil, fmt.Errorf("MASQUE issuer has no certificate")
 	}
 	return &pair, nil
+}
+
+// The platform CONNECT gateway forwards application bytes outside WireGuard.
+// A managed WireGuard session cannot delegate its grants to that gateway.
+func (s *Server) permitsNativeMASQUE(v Session) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return v.managed == nil && s.Config.Security.PostQuantum.Mode != "required"
 }

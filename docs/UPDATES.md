@@ -95,9 +95,9 @@ health rollback; test your tunnel connections after the next launch.
 
 ## Release signing setup
 
-Production self-updates require operator provisioning. No signing key or trust
-anchor is fetched from release metadata; an empty/unrecognized public key fails
-closed. Existing installer `checksums.txt` remains available independently.
+Release builds require operator provisioning for both Ed25519 and ML-DSA-65.
+Clients verify updates using their locally provisioned trust anchors. Existing
+installer `checksums.txt` remains available independently.
 
 Generate a key **outside the checkout**, on a trusted machine:
 
@@ -114,16 +114,16 @@ The public Actions variable is embedded with `-X .../pkg/updater.PublicKey=...`
 in both release clients. Local builds may use the same linker option with the
 public key; they must also carry a stable `pkg/buildinfo.Version` to self-install.
 
+The release workflow runs `go run ./scripts/update-manifest -check-signing-config`
+before building. This checks both signing pairs without printing key material.
 After GoReleaser uploads every client archive and the native macOS GUI job uploads
 the complete `.app` archive, the `update-manifest` job downloads the staged
 client archives. `go run ./scripts/update-manifest -version <version>
 -dir <archives>` computes their sizes and SHA-256 hashes, requires every supported
-client/platform combination, verifies the signing/public key match, signs the
-exact UTF-8 `update-manifest.json` bytes, and uploads it and its detached base64
-`update-manifest.sig` (signature last). A failed, missing, partial, or invalid
-manifest makes that release unavailable. Never edit a signed manifest or replace
-an archive afterward; rerun finalization if a release is rebuilt. Without both
-provisioned values, the job emits a notice and publishes no update manifest.
+client/platform combination, and signs the exact UTF-8 `update-manifest.json`
+bytes with both algorithms. The workflow uploads both signatures and verifies the
+downloaded archive set again before publishing the prerelease or moving stable
+release pointers. Rerun finalization if a draft release is rebuilt.
 
 ### Prerelease and stable promotion
 
@@ -191,3 +191,35 @@ OS on a disposable installation with a provisioned test release:
 
 Native CI configuration and cross-compilation do not establish this manual
 quit/install/next-launch acceptance on each desktop OS, nor a live signed release.
+
+## Hybrid manifest verification
+
+Release builds embed the second public trust anchor with
+`NTWIRE_UPDATE_PQ_PUBLIC_KEY`. These clients require both the existing
+Ed25519 signature and the ML-DSA-65 companion file
+`update-manifest.mldsa65-v1.sig` at download and installation.
+The companion includes its version, algorithm and SHA-256 public key identifier.
+Both algorithms sign the distributed manifest bytes. ML-DSA uses the
+`ntwire-client-update-manifest-v1` signature context.
+
+Generate a production key on a protected signing machine with
+`go run ./scripts/update-manifest -generate-pq-key /secure/path/mldsa.seed`.
+The command prints the public key and creates a private seed file once.
+Back up the seed securely. Provision its contents as the protected
+`NTWIRE_UPDATE_PQ_SIGNING_KEY` secret and the printed public key as
+`NTWIRE_UPDATE_PQ_PUBLIC_KEY` for builds, signing and promotion.
+Distribute the initial hybrid verifier through an independently trusted channel.
+Legacy clients built without a PQ anchor retain Ed25519 verification.
+To rotate keys with the current single-anchor format, distribute a newly
+anchored verifier through that trusted channel. The release tag must include
+the new signing and build logic before enabling these settings.
+
+The installation helper records the hybrid anchor and accepted minimum version
+next to the binary (or macOS application bundle) in `.update-policy` before
+replacement. An interrupted install can retry that signed version. Updaters
+with this policy support consult it on discovery, download and install.
+Protect the installation directory. Older, separately installed binaries
+predating this feature cannot enforce the file. For an authorized anchor
+rotation, distribute the replacement verifier and the matching policy file
+together through an independently authenticated administrative channel,
+preserving the release-version floor.

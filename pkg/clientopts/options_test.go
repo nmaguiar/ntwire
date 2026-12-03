@@ -12,12 +12,12 @@ import (
 // hand-written flag.FlagSet definitions. A reviewer can compare this table
 // directly against that history without needing a golden file.
 var wantSurface = map[string][]string{
-	"connect": {
+	"connect": {"companion-key", "post-quantum", "origin-pin",
 		"v", "config", "i", "ca", "insecure", "known-servers", "no-browser",
 		"sso", "provider", "token-cache", "websocket", "collect-exec",
 		"browser-executable", "browser-arg", "browser-profiles-dir", "browser-profile-dir", "browser-profile-name", "no-browser-args", "no-color", "port", "bind", "https-proxy", "no-system-proxy", "ip-version", "transport", "promote", "adaptive-carrier", "tunnel-mtu", "mtu-aware", "udp-alt", "status-file", "publish-egress",
 	},
-	"list": {
+	"list": {"post-quantum", "origin-pin", "companion-key",
 		"v", "config", "i", "ca", "insecure", "known-servers", "no-browser",
 		"sso", "provider", "token-cache", "collect-exec", "status-file",
 		"json", "no-color", "https-proxy", "no-system-proxy", "ip-version",
@@ -28,7 +28,7 @@ var wantSurface = map[string][]string{
 	"browser":    {"config", "browser-executable", "browser-arg", "browser-profiles-dir", "browser-profile-dir", "browser-profile-name", "no-browser-args", "status-file", "clean", "list", "clean-all", "no-color"},
 	"transport":  {"status-file", "no-color", "v"},
 	"logout":     {"config", "token-cache", "no-color"},
-	"keygen":     {"o", "no-color"},
+	"keygen":     {"companion", "o", "no-color"},
 }
 
 func TestRegistryCoversExactFlagSurface(t *testing.T) {

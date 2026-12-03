@@ -331,3 +331,5 @@ do not disable, evade or override corporate security controls.
 In **Destination rules**, choose an ntwire route, **Direct client connection**, or **Deny**. Enter multiple ASNs separated by commas or spaces. You can include the `AS` prefix. The unmatched action applies after the ordered rules. In **ASN settings**, review the shared database coverage and refresh status, and set an explicit DNS scope before using client or tunnel hostname classification.
 
 A direct-only group can be enabled with no tunnels. It still uses the local proxy listener and exposes the client’s native source IP to the destination. The live dashboard shows direct TCP and UDP traffic as **DIRECT (client)** alongside tunnel traffic. Direct traffic has no tunnel preference or exclusion control.
+
+The profile security settings include managed mode, an independent origin fingerprint and an SSH companion key path. The local connection status exposes the effective WireGuard state. [Security states and recovery](POST-QUANTUM-SECURITY.md#key-lifetime-status-and-recovery)

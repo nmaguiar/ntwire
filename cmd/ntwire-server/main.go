@@ -6,6 +6,16 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/nmaguiar/ntwire/internal/privatepath"
 	"github.com/nmaguiar/ntwire/pkg/buildinfo"
 	"github.com/nmaguiar/ntwire/pkg/completion"
 	"github.com/nmaguiar/ntwire/pkg/logging"
@@ -16,14 +26,6 @@ import (
 	"github.com/nmaguiar/ntwire/pkg/tcptune"
 	"github.com/nmaguiar/ntwire/pkg/ui"
 	"github.com/nmaguiar/ntwire/pkg/wgnet"
-	"log/slog"
-	"net"
-	"net/http"
-	"os"
-	"os/signal"
-	"strings"
-	"syscall"
-	"time"
 )
 
 func main() {
@@ -74,13 +76,16 @@ func main() {
 	checkConfig := flag.Bool("check-config", false, "validate the configuration and exit without starting listeners")
 	printVersion := flag.Bool("version", false, "print the build version and exit")
 	generateRelayKey := flag.String("generate-relay-key", "", "generate an Ed25519 identity for relay.identity_file at this path, print setup instructions, and exit")
-	generateWireGuardKey := flag.String("generate-wireguard-key", "", "generate a WireGuard key pair at this path (and path.pub) for a native_wireguard peer, print setup instructions, and exit")
+	generateOrigin := flag.String("generate-pq-origin", "", "create an ML-DSA-65 private key and .crt for inner TLS, and print the public pin")
+	generatePSK := flag.String("generate-wireguard-psk", "", "write a new WireGuard preshared key to this private file and exit")
+	generateWireGuardKey := flag.String("generate-wireguard-key", "", "create a native WireGuard private key, path.pub and unique path.psk, and print enrollment instructions")
 	printWGConfig := flag.Bool("print-wireguard-config", false, "print sample official WireGuard client configuration (.conf and QR code text) and exit")
 	printWGClientConfig := flag.Bool("print-wireguard-client-config", false, "alias for -print-wireguard-config")
 	printWGConf := flag.Bool("print-wireguard-conf", false, "print sample official WireGuard client configuration in .conf format and exit")
 	printWGQR := flag.Bool("print-wireguard-qr", false, "print sample official WireGuard client configuration as a QR code in text format and exit")
 	wireguardFormat := flag.String("wireguard-format", "all", "output format for -print-wireguard-config: conf, qr, or all")
 	wireguardPeer := flag.String("wireguard-peer", "", "peer name from native_wireguard.peers to use (default: first peer or sample)")
+	wireguardClientKeyFile := flag.String("wireguard-client-key-file", "", "load the client private key for explicit WireGuard profile export from a file")
 	wireguardClientKey := flag.String("wireguard-client-key", "", "client WireGuard private key to embed in the generated configuration (default: generated sample key)")
 	logFormat := flag.String("log-format", "", "log output format: text or json (default: config file, then NTWIRE_LOG_FORMAT, then text)")
 	logLevel := flag.String("log-level", "", "log level: debug, info, warn, error (default: config file, then NTWIRE_LOG_LEVEL, then info)")
@@ -189,6 +194,22 @@ func main() {
 	if *generateRelayKey != "" {
 		generateRelayKeyAndExit(*generateRelayKey, ui.New(os.Stdout, os.Stderr, *noColor))
 	}
+	if *generateOrigin != "" {
+		pin, err := server.GenerateOriginIdentity(*generateOrigin)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Println(pin)
+		return
+	}
+	if *generatePSK != "" {
+		if err := writeNewKeyFile(*generatePSK, wgnet.GeneratePresharedKey().ProvisioningText(), 0600); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if *generateWireGuardKey != "" {
 		generateWireGuardKeyAndExit(*generateWireGuardKey, ui.New(os.Stdout, os.Stderr, *noColor))
 	}
@@ -216,6 +237,19 @@ func main() {
 				u.Errorf("configuration error: %v", err)
 				os.Exit(2)
 			}
+		}
+		if *wireguardClientKeyFile != "" {
+			if *wireguardClientKey != "" {
+				u.Errorf("choose either wireguard-client-key or wireguard-client-key-file")
+				os.Exit(2)
+			}
+			raw, err := os.ReadFile(*wireguardClientKeyFile)
+			if err != nil {
+				u.Errorf("read client key: %v", err)
+				os.Exit(2)
+			}
+			*wireguardClientKey = strings.TrimSpace(string(raw))
+			clear(raw)
 		}
 		printWireGuardConfigAndExit(c, *wireguardFormat, server.WireGuardClientOptions{
 			PeerName:         *wireguardPeer,
@@ -416,6 +450,42 @@ See docs/RELAY.md for the full walkthrough.
 	os.Exit(0)
 }
 
+func writeNewKeyFile(path, contents string, mode os.FileMode) error {
+	if mode == 0600 {
+		return privatepath.WriteNewSecret(path, []byte(contents))
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
+	if err != nil {
+		return err
+	}
+	_, writeErr := f.WriteString(contents)
+	closeErr := f.Close()
+	if writeErr != nil || closeErr != nil {
+		os.Remove(path)
+		if writeErr != nil {
+			return writeErr
+		}
+		return closeErr
+	}
+	return nil
+}
+
+func writeNativeKeyFiles(path string, key wgnet.Key) error {
+	if err := writeNewKeyFile(path, key.Private, 0600); err != nil {
+		return err
+	}
+	if err := writeNewKeyFile(path+".psk", wgnet.GeneratePresharedKey().ProvisioningText(), 0600); err != nil {
+		os.Remove(path)
+		return err
+	}
+	if err := writeNewKeyFile(path+".pub", key.Public, 0644); err != nil {
+		os.Remove(path + ".psk")
+		os.Remove(path)
+		return err
+	}
+	return nil
+}
+
 // generateWireGuardKeyAndExit creates an ordinary WireGuard key pair for a
 // client that will be admitted as a native peer (see docs/NATIVE-WIREGUARD.md),
 // so an operator never needs "wg genkey"/"wg pubkey" from wireguard-tools
@@ -428,11 +498,7 @@ func generateWireGuardKeyAndExit(path string, u *ui.UI) {
 		u.Errorf("generate-wireguard-key: %v", err)
 		os.Exit(1)
 	}
-	if err := os.WriteFile(path, []byte(key.Private), 0600); err != nil {
-		u.Errorf("generate-wireguard-key: %v", err)
-		os.Exit(1)
-	}
-	if err := os.WriteFile(path+".pub", []byte(key.Public), 0644); err != nil {
+	if err := writeNativeKeyFiles(path, key); err != nil {
 		u.Errorf("generate-wireguard-key: %v", err)
 		os.Exit(1)
 	}
@@ -453,6 +519,7 @@ It's meant for a client that will be admitted as a native WireGuard peer.
 
      [Peer]
      PublicKey = <this server's public key, from network.wireguard_private_key_file>
+     PresharedKey = <contents of %s.psk>
      Endpoint = <this server's address>:<listen.wireguard port, default 51820>
      AllowedIPs = <network.tunnel_cidr>
      PersistentKeepalive = 25
@@ -464,13 +531,14 @@ It's meant for a client that will be admitted as a native WireGuard peer.
        peers:
          - name: <name>
            public_key: "%s"
+           preshared_key_file: %q
            tunnel_ip: <tunnel_ip from step 1>
            tunnels: [<tunnel name>]
 
 See docs/NATIVE-WIREGUARD.md for the full walkthrough, and
 docs/RELAY.md#native-wireguard-udp-endpoints if this server is reached
 through ntwire-relay instead of directly.
-`, path, path, key.Public, path, key.Public)
+`, path, path, path, key.Public, path, key.Public, path+".psk")
 	os.Exit(0)
 }
 

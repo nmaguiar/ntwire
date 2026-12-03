@@ -157,6 +157,18 @@ func TestListenRejectsNonTCPNetwork(t *testing.T) {
 // known endpoint), then proves a TCP byte stream survives an actual
 // WireGuard handshake and netstack forward end to end.
 func TestStackRoundTripsTCPThroughWireGuardPeers(t *testing.T) {
+	psk := GeneratePresharedKey()
+	for _, tc := range []struct {
+		name                 string
+		serverKey, clientKey *PresharedKey
+		reject               bool
+	}{
+		{"legacy", nil, nil, false}, {"static", psk, psk, false}, {"mismatch", psk, GeneratePresharedKey(), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) { roundTrip(t, tc.serverKey, tc.clientKey, tc.reject) })
+	}
+}
+func roundTrip(t *testing.T, serverKey, clientKey *PresharedKey, reject bool) {
 	serverIP := netip.MustParseAddr("100.65.0.1")
 	clientIP := netip.MustParseAddr("100.65.0.2")
 
@@ -172,10 +184,10 @@ func TestStackRoundTripsTCPThroughWireGuardPeers(t *testing.T) {
 	}
 	defer client.Close()
 
-	if err := server.AddPeer(Endpoint{PublicKey: client.PublicKey(), Address: clientIP.String() + "/32"}); err != nil {
+	if err := server.AddPeer(Endpoint{PresharedKey: serverKey, PublicKey: client.PublicKey(), Address: clientIP.String() + "/32"}); err != nil {
 		t.Fatalf("server.AddPeer() = %v", err)
 	}
-	if err := client.AddPeer(Endpoint{PublicKey: server.PublicKey(), Address: "0.0.0.0/0@127.0.0.1:" + strconv.Itoa(serverPort)}); err != nil {
+	if err := client.AddPeer(Endpoint{PresharedKey: clientKey, PublicKey: server.PublicKey(), Address: "0.0.0.0/0@127.0.0.1:" + strconv.Itoa(serverPort)}); err != nil {
 		t.Fatalf("client.AddPeer() = %v", err)
 	}
 
@@ -185,6 +197,20 @@ func TestStackRoundTripsTCPThroughWireGuardPeers(t *testing.T) {
 	}
 	defer ln.Close()
 
+	// A non-cryptographic peer update must preserve the installed PSK.
+	if err := server.AddPeer(Endpoint{PublicKey: client.PublicKey(), Address: clientIP.String() + "/32"}); err != nil {
+		t.Fatal(err)
+	}
+	if reject {
+		ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+		defer cancel()
+		conn, err := client.DialContext(ctx, "tcp", serverIP.String()+":9000")
+		if err == nil {
+			conn.Close()
+			t.Fatal("mismatched PSK admitted a connection")
+		}
+		return
+	}
 	echoErr := make(chan error, 1)
 	go func() {
 		conn, err := ln.Accept()

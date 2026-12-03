@@ -65,12 +65,13 @@ docker exec ntwire-server /ntwire-server -generate-wireguard-key /etc/ntwire/key
 kubectl exec deployment/ntwire-server -- /ntwire-server -generate-wireguard-key /etc/ntwire/keys/client_wg
 ```
 
-This writes `client_wg` (private key, mode `0600`) and `client_wg.pub`, and
-prints the matching `native_wireguard.peers[]` entry to add. It's a pure
-convenience wrapper around the same key generation the server already uses
-for its own `network.wireguard_private_key_file` — the server never sees or
-stores a client's private key beyond writing this one file, which you then
-move to the client and delete here.
+This creates `client_wg` (private key), `client_wg.pub` and a unique
+`client_wg.psk`. Put the private key in the client's `[Interface]` section
+and the PSK in its `[Peer]` section. Enroll the public key on the server
+and give its peer configuration a readable `preshared_key_file` containing
+that same PSK. Keep both secret files private. When deploying a read-only
+Secret mount, generate the files in a private writable location and
+provision the mounted secret through the deployment system. [Exact profile export](NATIVE-WIREGUARD.md#provision-a-peer-with-a-preshared-key)
 
 **Command line** (Linux, macOS, or any host with `wireguard-tools`):
 
@@ -403,3 +404,5 @@ tenant hostname.
 For an active-active relay pool, high-availability recovery behavior, and
 Kubernetes deployment of either side, see
 [RELAY.md#high-availability-and-recovery](RELAY.md#high-availability-and-recovery).
+
+When an ingress terminates TLS, a separately provisioned origin fingerprint lets ntwire establish a protected WireGuard peer through the ingress. [Connection examples](POST-QUANTUM-SECURITY.md)

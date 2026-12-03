@@ -26,6 +26,7 @@ import (
 
 	"github.com/nmaguiar/ntwire/internal/localproxy"
 	"github.com/nmaguiar/ntwire/internal/privatepath"
+	"github.com/nmaguiar/ntwire/internal/tlspolicy"
 	"github.com/nmaguiar/ntwire/pkg/egressrouter"
 )
 
@@ -176,7 +177,7 @@ func StartWithDiscovery(path string, source egressrouter.Source, control Control
 	if err = writeRecord(path, info); err != nil {
 		return nil, err
 	}
-	tc := &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}}
+	tc := &tls.Config{CurvePreferences: tlspolicy.Groups(), MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}}
 	ctx, cancel := context.WithCancel(context.Background())
 	service := &Service{listener: tls.NewListener(raw, tc), lock: lock, path: path, info: info, cancel: cancel, done: make(chan struct{})}
 	committed = true

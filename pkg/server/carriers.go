@@ -239,6 +239,9 @@ func newAdaptiveSession() *protocol.AdaptiveSession {
 }
 
 func (p *adaptiveServerPlane) add(info *protocol.AdaptiveSession, key, ip string) (context.Context, error) {
+	return p.addWithPSK(info, key, ip, nil)
+}
+func (p *adaptiveServerPlane) addWithPSK(info *protocol.AdaptiveSession, key, ip string, psk *wgnet.PresharedKey) (context.Context, error) {
 	if p.full() || p.isQuarantinedKey(key) {
 		return nil, errors.New("adaptive lane limit reached")
 	}
@@ -246,7 +249,7 @@ func (p *adaptiveServerPlane) add(info *protocol.AdaptiveSession, key, ip string
 	if err != nil {
 		return nil, err
 	}
-	if err := addDataPlanePeer(p.data, key, ip, ep.DstToString()); err != nil {
+	if err := addDataPlanePeer(p.data, key, ip, ep.DstToString(), psk); err != nil {
 		p.bind.RemoveLane(ep)
 		p.removePeer(key, ip)
 		return nil, err

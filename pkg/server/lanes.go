@@ -1,6 +1,7 @@
 package server
 
 import (
+	"crypto/hmac"
 	"net/http"
 	"net/netip"
 	"time"
@@ -137,6 +138,10 @@ func (s *Server) createLane(w http.ResponseWriter, r *http.Request) {
 	if !ok || !currentLaneGeneration(w, v, req) {
 		return
 	}
+	if !validLaneProof(v, req, "") {
+		fail(w, 403, "pq_confirmation_failed", "invalid child key confirmation")
+		return
+	}
 	p := s.adaptive
 	now := time.Now()
 	previous, allowed := anchor.laneRequest(w, req, "", now)
@@ -172,7 +177,15 @@ func (s *Server) createLane(w http.ResponseWriter, r *http.Request) {
 	}
 	id := newAdaptiveSession().LaneID
 	info := v.Adaptive.ChildSession(id)
-	lifetime, err := p.add(&info, key, ip)
+	var psk *wgnet.PresharedKey
+	if v.managed != nil {
+		psk, err = v.managed.Peer(id, key)
+		if err != nil {
+			fail(w, 403, "pq_unavailable", "child key derivation failed")
+			return
+		}
+	}
+	lifetime, err := p.addWithPSK(&info, key, ip, psk)
 	if err != nil {
 		fail(w, http.StatusServiceUnavailable, protocol.ErrorNoCapacity, "child peer setup failed")
 		return
@@ -204,6 +217,10 @@ func (s *Server) retireLane(w http.ResponseWriter, r *http.Request) {
 	defer s.operationMu.Unlock()
 	v, anchor, ok := s.laneParent(w, r)
 	if !ok || !currentLaneGeneration(w, v, req) {
+		return
+	}
+	if !validLaneProof(v, req, id) {
+		fail(w, 403, "pq_confirmation_failed", "invalid child retirement confirmation")
 		return
 	}
 	if id == v.Adaptive.LaneID {
@@ -314,4 +331,11 @@ func (s *Server) clearLaneStats(tunnels []protocol.Tunnel, ip string) {
 	for _, tunnel := range tunnels {
 		s.tunnelStats.Delete(statsKey(ip, tunnel.Name))
 	}
+}
+
+func validLaneProof(v Session, r protocol.LaneRequest, retire string) bool {
+	if v.managed == nil {
+		return r.Confirmation == ""
+	}
+	return hmac.Equal([]byte(r.Confirmation), []byte(v.managed.LaneProof(r.RequestID, r.Generation, r.WireGuardPublicKey, retire)))
 }

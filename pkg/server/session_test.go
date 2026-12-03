@@ -5,6 +5,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/nmaguiar/ntwire/internal/pqsession"
 	"github.com/nmaguiar/ntwire/pkg/protocol"
 )
 
@@ -133,4 +134,14 @@ func TestNativePeerLifetimeChangesWhenReinstalled(t *testing.T) {
 	if p, ok := s.principalForIP(ip); !ok || p.peerLifetime == original.peerLifetime {
 		t.Fatal("reinstalled native peer inherited its former lifetime")
 	}
+}
+
+func TestManagedGrantChangeRetiresOldFlows(t *testing.T) {
+	s := NewSessions()
+	old := s.Create(CreateParams{managed: new(pqsession.Keys), Method: "ssh", TunnelIP: "100.64.0.2", Tunnels: []protocol.Tunnel{{Name: "removed"}}, TTL: time.Minute})
+	n, ok := s.renew(old.Token, nil, time.Minute, protocol.ClientInfo{}, nil)
+	if !ok || old.flowLifetime.Err() == nil || n.flowLifetime.Err() != nil {
+		t.Fatal("renewing changed grants did not retire the previous forwarding context")
+	}
+	n.cancelManagedFlows()
 }
