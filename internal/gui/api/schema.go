@@ -22,6 +22,8 @@ import (
 // ToClientOptions always sets NoWebUI:true, NoBrowser:false, and --config
 // has no GUI equivalent at all (gui.yaml is not config.yaml).
 var profileField = map[string]string{
+	"companion-key": "CompanionKeyFile",
+	"post-quantum":  "PostQuantumMode", "origin-pin": "OriginPin",
 	"i":                  "IdentityFile",
 	"ca":                 "CAFile",
 	"insecure":           "Insecure",

@@ -3,6 +3,7 @@
 package configguide
 
 import (
+	"encoding"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -99,6 +100,9 @@ func schemaFor(t reflect.Type) any {
 	}
 	if t == reflect.TypeOf(time.Duration(0)) {
 		return map[string]any{"type": "string", "format": "duration"}
+	}
+	if reflect.PointerTo(t).Implements(reflect.TypeFor[encoding.TextUnmarshaler]()) {
+		return map[string]any{"type": "string"}
 	}
 	switch t.Kind() {
 	case reflect.Struct:

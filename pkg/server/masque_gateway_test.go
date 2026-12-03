@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/nmaguiar/ntwire/internal/pqsession"
 	"time"
 
 	"github.com/nmaguiar/ntwire/pkg/protocol"
@@ -161,5 +163,16 @@ func testMASQUEHTTP2Streaming(t *testing.T, closeTarget bool) {
 	case <-handlerDone:
 	case <-time.After(3 * time.Second):
 		t.Fatal("handler did not release the target after cancellation")
+	}
+}
+
+func TestNativeMASQUEPolicy(t *testing.T) {
+	s := New(Config{}, nil)
+	if !s.permitsNativeMASQUE(Session{}) || s.permitsNativeMASQUE(Session{managed: new(pqsession.Keys)}) {
+		t.Fatal("native gateway accepted a managed session or refused compatible legacy mode")
+	}
+	s.Config.Security.PostQuantum.Mode = "required"
+	if s.permitsNativeMASQUE(Session{}) {
+		t.Fatal("native gateway bypassed required WireGuard path")
 	}
 }

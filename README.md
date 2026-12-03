@@ -123,3 +123,5 @@ For contributor workflow, release checks, and conventions see
 ## License
 
 [Apache-2.0](LICENSE)
+
+Managed client and server connections can automatically establish hybrid-derived WireGuard preshared keys over verified HTTPS. See the [security modes and deployment examples](docs/POST-QUANTUM-SECURITY.md).

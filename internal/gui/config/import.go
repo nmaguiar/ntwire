@@ -59,14 +59,14 @@ func ImportFromCLI(cfg *Config, cliConfigPath string) (bool, error) {
 		ConnectOnStart:    false,
 		Ports:             ports,
 		Hosts:             hosts,
-		CAFile:            settings.CAFile,
-		Insecure:          settings.Insecure,
-		HTTPSProxy:        settings.HTTPSProxy,
-		NoSystemProxy:     settings.NoSystemProxy,
-		SSO:               settings.SSO,
-		Provider:          settings.Provider,
-		CollectExec:       settings.CollectExec,
-		AdaptiveCarrier:   settings.AdaptiveCarrier,
+		CAFile:            settings.CAFile, CompanionKeyFile: settings.CompanionKeyFile, PostQuantumMode: settings.PostQuantumMode, OriginPin: settings.OriginPin,
+		Insecure:        settings.Insecure,
+		HTTPSProxy:      settings.HTTPSProxy,
+		NoSystemProxy:   settings.NoSystemProxy,
+		SSO:             settings.SSO,
+		Provider:        settings.Provider,
+		CollectExec:     settings.CollectExec,
+		AdaptiveCarrier: settings.AdaptiveCarrier,
 	})
 	return true, nil
 }

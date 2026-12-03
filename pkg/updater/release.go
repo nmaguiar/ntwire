@@ -43,22 +43,24 @@ type Manifest struct {
 	Assets  []Asset `json:"assets"`
 }
 type Release struct {
-	Manifest  Manifest `json:"manifest"`
-	Asset     Asset    `json:"asset"`
-	Notes     string   `json:"notes"`
-	URL       string   `json:"url"`
-	Raw       []byte   `json:"raw"`
-	Signature []byte   `json:"signature"`
+	PQSignature []byte   `json:"pq_signature,omitempty"`
+	Manifest    Manifest `json:"manifest"`
+	Asset       Asset    `json:"asset"`
+	Notes       string   `json:"notes"`
+	URL         string   `json:"url"`
+	Raw         []byte   `json:"raw"`
+	Signature   []byte   `json:"signature"`
 }
 type Client struct {
-	HTTP *http.Client
-	API  string
-	Key  ed25519.PublicKey
+	PQKey string
+	HTTP  *http.Client
+	API   string
+	Key   ed25519.PublicKey
 }
 
 func NewClient() *Client {
 	key, _ := base64.StdEncoding.DecodeString(PublicKey)
-	return &Client{HTTP: &http.Client{Timeout: 10 * time.Minute}, API: "https://api.github.com/repos/" + Repository, Key: key}
+	return &Client{HTTP: &http.Client{Timeout: 10 * time.Minute}, API: "https://api.github.com/repos/" + Repository, Key: key, PQKey: PQPublicKey}
 }
 
 var stableVersion = regexp.MustCompile(`^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$`)
@@ -125,11 +127,11 @@ func Verify(raw, sig []byte, key ed25519.PublicKey) (Manifest, error) {
 	if len(key) != ed25519.PublicKeySize {
 		return m, errors.New("update verification key is not provisioned; see docs/UPDATES.md")
 	}
-	if !ed25519.Verify(key, raw, sig) {
-		return m, errors.New("invalid update manifest signature")
-	}
 	if len(raw) > maxMetadata {
 		return m, errors.New("manifest too large")
+	}
+	if !ed25519.Verify(key, raw, sig) {
+		return m, errors.New("invalid update manifest signature")
 	}
 	if e := json.Unmarshal(raw, &m); e != nil {
 		return m, e
@@ -200,6 +202,15 @@ func (c *Client) get(ctx context.Context, u string, limit int64) ([]byte, error)
 	return b, e
 }
 func (c *Client) Check(ctx context.Context, product, current string) (*Release, error) {
+	target, e := runningUpdateTarget()
+	if e != nil {
+		return nil, e
+	}
+	verifier, floor, e := c.withUpdateFloor(target)
+	if e != nil {
+		return nil, e
+	}
+	c = &verifier
 	if len(c.Key) != ed25519.PublicKeySize {
 		return nil, errors.New("update verification key is not provisioned; see docs/UPDATES.md")
 	}
@@ -229,6 +240,9 @@ func (c *Client) Check(ctx context.Context, product, current string) (*Release, 
 	if _, e = version(r.Tag); e != nil {
 		return nil, e
 	}
+	if e = floor.allow(r.Tag); e != nil {
+		return nil, e
+	}
 	if CanInstall(current) == nil {
 		newer, _ := Newer(r.Tag, current)
 		if !newer {
@@ -253,7 +267,17 @@ func (c *Client) Check(ctx context.Context, product, current string) (*Release, 
 	if e != nil {
 		return nil, e
 	}
-	m, e := Verify(raw, sig, c.Key)
+	release := &Release{Raw: raw, Signature: sig, Notes: r.Body}
+	if c.PQKey != "" {
+		if urls[PQSignatureFile] == "" {
+			return nil, errors.New("release missing required ML-DSA-65 signature")
+		}
+		release.PQSignature, e = c.get(ctx, urls[PQSignatureFile], maxPQSignature)
+		if e != nil {
+			return nil, e
+		}
+	}
+	m, e := c.VerifyRelease(release)
 	if e != nil {
 		return nil, e
 	}
@@ -267,7 +291,10 @@ func (c *Client) Check(ctx context.Context, product, current string) (*Release, 
 	}
 	for _, a := range m.Assets {
 		if a.Product == product && a.OS == runtime.GOOS && a.Arch == runtime.GOARCH {
-			return &Release{m, a, r.Body, urls[a.Name], raw, sig}, nil
+			release.Manifest = m
+			release.Asset = a
+			release.URL = urls[a.Name]
+			return release, nil
 		}
 	}
 	return nil, errors.New("no update for this platform")
@@ -275,7 +302,7 @@ func (c *Client) Check(ctx context.Context, product, current string) (*Release, 
 
 // Download writes only a fully verified archive into a private cache directory.
 func (c *Client) Download(ctx context.Context, r *Release, dir string, progress func(int64, int64)) (string, error) {
-	m, e := Verify(r.Raw, r.Signature, c.Key)
+	m, e := c.verifyRunningPolicy(r)
 	if e != nil {
 		return "", e
 	}

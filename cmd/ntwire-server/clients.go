@@ -165,13 +165,13 @@ func printClients(out io.Writer, snapshot server.ClientsSnapshot) error {
 	if len(snapshot.WireGuardPeers) == 0 {
 		fmt.Fprintln(table, "No enabled native WireGuard peers.")
 	} else {
-		fmt.Fprintln(table, "NAME\tTUNNEL IP\tLAST HANDSHAKE (UTC)\tSTATUS")
+		fmt.Fprintln(table, "NAME\tTUNNEL IP\tLAST HANDSHAKE (UTC)\tSTATUS\tSTATIC PSK CONFIGURED")
 		for _, peer := range snapshot.WireGuardPeers {
 			last := "-"
 			if peer.LastHandshake != nil {
 				last = peer.LastHandshake.UTC().Format(time.RFC3339)
 			}
-			fmt.Fprintf(table, "%s\t%s\t%s\t%s\n", clientTableValue(peer.Name), clientTableValue(peer.TunnelIP), last, clientTableValue(peer.Status))
+			fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%t\n", clientTableValue(peer.Name), clientTableValue(peer.TunnelIP), last, clientTableValue(peer.Status), peer.StaticPSKConfigured)
 		}
 	}
 	if err := table.Flush(); err != nil {

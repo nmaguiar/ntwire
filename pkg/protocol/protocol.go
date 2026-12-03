@@ -4,6 +4,7 @@ package protocol
 import (
 	"bytes"
 	"encoding/binary"
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
@@ -113,6 +114,10 @@ type ClientInfo struct {
 	PortalCapabilities []string `json:"portal_capabilities,omitempty"`
 }
 type AuthRequest struct {
+	SecurityPolicy        string     `json:"security_policy,omitempty"`
+	PQKeyID               string     `json:"pq_key_id,omitempty"`
+	PQSignature           string     `json:"pq_signature,omitempty"`
+	ChannelBinding        string     `json:"channel_binding,omitempty"`
 	Version               int        `json:"version"`
 	PublicKey             string     `json:"public_key"`
 	WireGuardPublicKey    string     `json:"wireguard_public_key"`
@@ -144,6 +149,7 @@ type AuthRequest struct {
 // There is no nonce: the ID token carries its own exp/iat, and the existing
 // per-source-IP rate limit bounds replay of a still-valid token.
 type OIDCAuthRequest struct {
+	SecurityPolicy                string     `json:"security_policy,omitempty"`
 	Version                       int        `json:"version"`
 	IssuerName                    string     `json:"issuer_name"`
 	IDToken                       string     `json:"id_token"`
@@ -168,9 +174,18 @@ type OIDCIssuerInfo struct {
 	GroupsClaim string   `json:"groups_claim,omitempty"`
 }
 
+type ManagedPeerSecurity struct {
+	ServerPolicy string `json:"server_policy"`
+	Principal    string `json:"principal"`
+	Confirmation string `json:"confirmation"`
+}
+
 type InfoResponse struct {
-	Version      int      `json:"version"`
-	Capabilities []string `json:"capabilities"`
+	ManagedOrigin string `json:"pq_wg_exporter_v1_origin,omitempty"`
+	// ObservedOrigin is populated locally after TLS verification.
+	ObservedOrigin string   `json:"-"`
+	Version        int      `json:"version"`
+	Capabilities   []string `json:"capabilities"`
 	// RequiredCapabilities lets a future server fail a too-old client before
 	// authentication. Omission is the legacy-compatible default.
 	RequiredCapabilities []string         `json:"required_capabilities,omitempty"`
@@ -237,14 +252,16 @@ func IsBrowserSocksTarget(targetHint string) bool {
 }
 
 type AuthResponse struct {
-	SessionID       string   `json:"session_id"`
-	Token           string   `json:"token"`
-	TunnelIP        string   `json:"tunnel_ip"`
-	ServerTunnelIP  string   `json:"server_tunnel_ip,omitempty"`
-	ServerPublicKey string   `json:"server_public_key"`
-	TTLSeconds      int      `json:"ttl_seconds"`
-	Tunnels         []Tunnel `json:"tunnels"`
-	UDP             string   `json:"udp_endpoint,omitempty"`
+	VerifiedCompanion string               `json:"verified_companion,omitempty"`
+	ManagedSecurity   *ManagedPeerSecurity `json:"pq_wg_exporter_v1,omitempty"`
+	SessionID         string               `json:"session_id"`
+	Token             string               `json:"token"`
+	TunnelIP          string               `json:"tunnel_ip"`
+	ServerTunnelIP    string               `json:"server_tunnel_ip,omitempty"`
+	ServerPublicKey   string               `json:"server_public_key"`
+	TTLSeconds        int                  `json:"ttl_seconds"`
+	Tunnels           []Tunnel             `json:"tunnels"`
+	UDP               string               `json:"udp_endpoint,omitempty"`
 	// UDPAlt is the optional alternate WireGuard UDP endpoint (same host as
 	// UDP, server listen.wireguard_alt port). Only clients that opt in with
 	// --udp-alt use it, and only after UDP fails to prove reachable.
@@ -313,6 +330,8 @@ type SocksTarget struct {
 // domain separator (see RelayRegisterPayload) because it binds a Name field
 // that SigningPayload does not cover.
 type RelayRegisterRequest struct {
+	PQKeyID              string        `json:"pq_key_id,omitempty"`
+	PQSignature          string        `json:"pq_signature,omitempty"`
 	Version              int           `json:"version"`
 	PublicKey            string        `json:"public_key"` // authorized_keys line
 	Name                 string        `json:"name"`       // requested tenant label
@@ -330,11 +349,12 @@ type RelayRegisterRequest struct {
 // registrations config, never the wire), not necessarily an echo of the
 // request.
 type RelayRegisterResponse struct {
-	Version int    `json:"version"`
-	Name    string `json:"name"`
-	Domain  string `json:"domain"`
-	Error   string `json:"error,omitempty"`
-	Code    string `json:"code,omitempty"`
+	VerifiedCompanion string `json:"verified_companion,omitempty"`
+	Version           int    `json:"version"`
+	Name              string `json:"name"`
+	Domain            string `json:"domain"`
+	Error             string `json:"error,omitempty"`
+	Code              string `json:"code,omitempty"`
 	// ReflectAddr is the relay's UDP address-reflection endpoint (see
 	// pkg/relay's reflector), empty when the relay has none configured. A
 	// registered ntwire-server uses it to learn its own NAT-mapped UDP
@@ -591,6 +611,11 @@ func RelayRegisterPayload(r RelayRegisterRequest) ([]byte, error) {
 	if r.Version != Version {
 		return nil, fmt.Errorf("unsupported protocol version %d", r.Version)
 	}
+	if r.PQKeyID != "" {
+		r.Signature, r.PQSignature = "", ""
+		raw, err := json.Marshal(r)
+		return append([]byte("ntwire-relay-register-hybrid-v2\x00"), raw...), err
+	}
 	var b bytes.Buffer
 	b.WriteString("ntwire-relay-register-v1\x00")
 	for _, f := range []string{r.PublicKey, r.Name, r.Timestamp, r.Nonce} {
@@ -610,7 +635,29 @@ func SigningPayload(r AuthRequest) ([]byte, error) {
 		return nil, fmt.Errorf("unsupported protocol version %d", r.Version)
 	}
 	var b bytes.Buffer
-	b.WriteString("ntwire-auth-v1\x00")
+	if r.PQKeyID != "" {
+		r.Signature, r.PQSignature = "", ""
+		raw, err := json.Marshal(r)
+		return append([]byte("ntwire-ssh-auth-hybrid-v2\x00"), raw...), err
+	}
+	if r.ChannelBinding != "" {
+		b.WriteString("ntwire-auth-managed-v1\x00")
+		// The v1 list encodes each string with a length prefix. Keep lists and
+		// request purpose unambiguous in the new signed envelope.
+		metadata, err := json.Marshal(struct {
+			Binding, Policy   string
+			Offered, Required []string
+			QueryOnly         bool
+			MTU               int
+		}{r.ChannelBinding, r.SecurityPolicy, r.TransportCapabilities, r.RequiredTransportCapabilities, r.QueryOnly, r.TunnelMTU})
+		if err != nil {
+			return nil, err
+		}
+		_ = binary.Write(&b, binary.BigEndian, uint32(len(metadata)))
+		b.Write(metadata)
+	} else {
+		b.WriteString("ntwire-auth-v1\x00")
+	}
 	// Telemetry fields in ClientInfo are intentionally excluded here. Keeping
 	// this payload stable lets a newer server authenticate existing v1 clients;
 	// latency and reconnect counts are operational hints, not authorization data.

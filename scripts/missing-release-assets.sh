@@ -21,9 +21,12 @@ for product in ntwire ntwire-server ntwire-relay ntwire-gui; do
     done
   done
 done
-if [[ -n "${NTWIRE_UPDATE_PUBLIC_KEY:-}" ]] ||
+if [[ -n "${NTWIRE_UPDATE_PUBLIC_KEY:-}${NTWIRE_UPDATE_PQ_PUBLIC_KEY:-}" ]] ||
    jq -e 'any(.assets[]; .name == "update-manifest.json" or .name == "update-manifest.sig")' <<< "$release" >/dev/null; then
   expected+=(update-manifest.json update-manifest.sig)
+fi
+if [[ -n "${NTWIRE_UPDATE_PQ_PUBLIC_KEY:-}" ]]; then
+  expected+=(update-manifest.mldsa65-v1.sig)
 fi
 printf '%s\n' "${expected[@]}" | jq -Rnr --argjson release "$release" '
   [$release.assets[] | select(.state == "uploaded" and .size > 0) | .name] as $uploaded

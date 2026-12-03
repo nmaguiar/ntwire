@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/nmaguiar/ntwire/pkg/server/webui"
 )
@@ -123,6 +124,17 @@ func (s *Server) metrics(w http.ResponseWriter, _ *http.Request) {
 	s.mu.Lock()
 	tunnelCount := len(s.Config.Tunnels)
 	s.mu.Unlock()
+	var managedPeers, managedLanes int
+	for _, v := range sessions {
+		if v.managed != nil && time.Now().Before(v.Expires) {
+			managedPeers++
+			managedLanes += len(v.children)
+			if v.Adaptive != nil {
+				managedLanes++
+			}
+		}
+	}
+	fmt.Fprintf(w, "# TYPE ntwire_wireguard_managed_psk_sessions gauge\nntwire_wireguard_managed_psk_sessions %d\n# TYPE ntwire_wireguard_managed_psk_lanes gauge\nntwire_wireguard_managed_psk_lanes %d\n", managedPeers, managedLanes)
 	fmt.Fprintln(w, "# HELP ntwire_sessions Active ntwire sessions.")
 	fmt.Fprintln(w, "# TYPE ntwire_sessions gauge")
 	fmt.Fprintf(w, "ntwire_sessions %d\n", len(sessions))

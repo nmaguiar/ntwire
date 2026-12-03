@@ -21,20 +21,22 @@ type ClientsSnapshot struct {
 
 // ClientSession describes an unexpired authorization on the running server.
 type ClientSession struct {
-	SessionID          string    `json:"session_id"`
-	Identity           string    `json:"identity"`
-	Method             string    `json:"method"`
-	TunnelIP           string    `json:"tunnel_ip"`
-	Expires            time.Time `json:"expires"`
-	GrantedTunnelCount int       `json:"granted_tunnel_count"`
+	ManagedPSKInstalled bool      `json:"managed_psk_installed"`
+	SessionID           string    `json:"session_id"`
+	Identity            string    `json:"identity"`
+	Method              string    `json:"method"`
+	TunnelIP            string    `json:"tunnel_ip"`
+	Expires             time.Time `json:"expires"`
+	GrantedTunnelCount  int       `json:"granted_tunnel_count"`
 }
 
 // ClientWireGuardPeer describes a configured peer and its handshake activity.
 type ClientWireGuardPeer struct {
-	Name          string     `json:"name"`
-	TunnelIP      string     `json:"tunnel_ip"`
-	LastHandshake *time.Time `json:"last_handshake"`
-	Status        string     `json:"status"`
+	StaticPSKConfigured bool       `json:"static_psk_configured"`
+	Name                string     `json:"name"`
+	TunnelIP            string     `json:"tunnel_ip"`
+	LastHandshake       *time.Time `json:"last_handshake"`
+	Status              string     `json:"status"`
 }
 
 func (s *Server) adminClients(w http.ResponseWriter, r *http.Request) {
@@ -74,7 +76,7 @@ func (s *Server) clientsSnapshot(r *http.Request) (ClientsSnapshot, bool) {
 	for _, session := range s.sessions.All() {
 		if session.Expires.After(now) {
 			snapshot.Sessions = append(snapshot.Sessions, ClientSession{
-				SessionID: session.ID, Identity: session.Identity, Method: session.Method,
+				ManagedPSKInstalled: session.managed != nil, SessionID: session.ID, Identity: session.Identity, Method: session.Method,
 				TunnelIP: session.TunnelIP, Expires: session.Expires.UTC(), GrantedTunnelCount: len(session.Tunnels),
 			})
 		}
@@ -85,7 +87,7 @@ func (s *Server) clientsSnapshot(r *http.Request) (ClientsSnapshot, bool) {
 			last, found := handshakes[key]
 			status, timestamp := wireGuardActivity(now, last, found)
 			snapshot.WireGuardPeers = append(snapshot.WireGuardPeers, ClientWireGuardPeer{
-				Name: peer.Name, TunnelIP: peer.TunnelIP, LastHandshake: timestamp, Status: status,
+				StaticPSKConfigured: peer.PresharedKey != nil || peer.PresharedKeyFile != "", Name: peer.Name, TunnelIP: peer.TunnelIP, LastHandshake: timestamp, Status: status,
 			})
 		}
 	}

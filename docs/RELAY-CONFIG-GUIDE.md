@@ -58,6 +58,9 @@ listen:
     congestion   : ""                      # TCP_CONGESTION algorithm, e.g. bbr (needs the kernel module); empty keeps the system default
     notsent_lowat: 0                       # TCP_NOTSENT_LOWAT bytes, e.g. 131072, to bound send-queue latency; 0 keeps the system default
 
+security:
+  post_quantum:
+    mode: auto                              # required restricts the agents listener to hybrid groups
 tls:                                        # applies to listen.agents only
   cert_file: ""                            # PEM certificate; set together with key_file, or leave both empty for a generated self-signed certificate
   key_file: ""                             # PEM private key paired with cert_file; required whenever cert_file is set
@@ -313,6 +316,9 @@ log:
             },
             "type": "object"
           },
+          "pq_public_key": {
+            "type": "string"
+          },
           "public_key": {
             "type": "string"
           }
@@ -320,6 +326,21 @@ log:
         "type": "object"
       },
       "type": "array"
+    },
+    "security": {
+      "additionalProperties": false,
+      "properties": {
+        "post_quantum": {
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
     },
     "tls": {
       "additionalProperties": false,

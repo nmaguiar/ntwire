@@ -248,7 +248,15 @@ func (k *kernelStack) AddPeer(peer wgnet.Endpoint) error {
 		return err
 	}
 	allowed := net.IPNet{IP: prefix.Addr().AsSlice(), Mask: net.CIDRMask(prefix.Bits(), prefix.Addr().BitLen())}
-	return k.configurePeer(wgtypes.PeerConfig{PublicKey: key, ReplaceAllowedIPs: true, AllowedIPs: []net.IPNet{allowed}})
+	config := wgtypes.PeerConfig{PublicKey: key, ReplaceAllowedIPs: true, AllowedIPs: []net.IPNet{allowed}}
+	if peer.PresharedKey != nil {
+		if !peer.PresharedKey.Valid() {
+			return fmt.Errorf("invalid WireGuard preshared key")
+		}
+		psk := wgtypes.Key(peer.PresharedKey.Bytes())
+		config.PresharedKey = &psk
+	}
+	return k.configurePeer(config)
 }
 
 func (k *kernelStack) RemovePeer(publicKey string) error {

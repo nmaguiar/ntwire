@@ -53,7 +53,7 @@ func (g *MASQUEGateway) connect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	session, ok := g.server.sessions.FindID(string(r.TLS.PeerCertificates[0].SubjectKeyId))
-	if !ok {
+	if !ok || !g.server.permitsNativeMASQUE(session) {
 		http.Error(w, "relay request rejected", http.StatusForbidden)
 		return
 	}

@@ -18,27 +18,34 @@ import (
 	"path/filepath"
 	"sync/atomic"
 	"time"
+
+	"github.com/nmaguiar/ntwire/internal/tlspolicy"
 )
 
+type certificateSet struct{ outer, inner *tls.Certificate }
 type TLSManager struct {
-	certFile, keyFile string
-	selfSigned        bool
-	cert              atomic.Pointer[tls.Certificate]
+	originCertFile, originKeyFile string
+	certFile, keyFile             string
+	selfSigned                    bool
+	cert                          atomic.Pointer[certificateSet]
 }
 
 func NewTLSManager(c Config) (*TLSManager, error) {
-	m := &TLSManager{certFile: c.TLS.CertFile, keyFile: c.TLS.KeyFile}
+	m := &TLSManager{certFile: c.TLS.CertFile, keyFile: c.TLS.KeyFile, originCertFile: c.TLS.OriginCertFile, originKeyFile: c.TLS.OriginKeyFile}
+	inner, err := m.loadOrigin()
+	if err != nil {
+		return nil, err
+	}
 	if c.TLS.CertFile != "" || c.TLS.KeyFile != "" {
 		pair, err := tls.LoadX509KeyPair(c.TLS.CertFile, c.TLS.KeyFile)
 		if err != nil {
 			return nil, err
 		}
-		m.cert.Store(&pair)
+		m.cert.Store(&certificateSet{outer: &pair, inner: inner})
 		return m, nil
 	}
 	m.selfSigned = true
 	var pair tls.Certificate
-	var err error
 	if c.TLS.Ephemeral || c.TLS.StateDir == "" {
 		pair, err = generateSelfSigned()
 	} else {
@@ -51,31 +58,41 @@ func NewTLSManager(c Config) (*TLSManager, error) {
 	if err != nil {
 		return nil, err
 	}
-	m.cert.Store(&pair)
+	m.cert.Store(&certificateSet{outer: &pair, inner: inner})
 	return m, nil
 }
 
 func (m *TLSManager) Config() *tls.Config {
-	return &tls.Config{MinVersion: tls.VersionTLS13, GetCertificate: m.getCertificate}
+	return &tls.Config{CurvePreferences: tlspolicy.Groups(), MinVersion: tls.VersionTLS13, GetCertificate: m.getCertificate}
 }
 func (m *TLSManager) getCertificate(*tls.ClientHelloInfo) (*tls.Certificate, error) {
-	return m.cert.Load(), nil
+	return m.cert.Load().outer, nil
+}
+func (m *TLSManager) innerCertificate(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+	set := m.cert.Load()
+	if set.inner != nil {
+		return set.inner, nil
+	}
+	return set.outer, nil
 }
 func (m *TLSManager) Reload() error {
-	if m.selfSigned {
-		return nil
-	}
-	pair, err := tls.LoadX509KeyPair(m.certFile, m.keyFile)
+	inner, err := m.loadOrigin()
 	if err != nil {
 		return err
 	}
-	m.cert.Store(&pair)
+	outer := m.cert.Load().outer
+	if !m.selfSigned {
+		pair, err := tls.LoadX509KeyPair(m.certFile, m.keyFile)
+		if err != nil {
+			return err
+		}
+		outer = &pair
+	}
+	m.cert.Store(&certificateSet{outer: outer, inner: inner})
 	return nil
 }
-
-// Fingerprint returns the same pin representation displayed by the client.
-func (m *TLSManager) Fingerprint() string {
-	pair := m.cert.Load()
+func (m *TLSManager) Fingerprint() string { return certPin(m.cert.Load().outer) }
+func certPin(pair *tls.Certificate) string {
 	if pair == nil || len(pair.Certificate) == 0 {
 		return ""
 	}

@@ -34,7 +34,10 @@ func GenerateKey() (Key, error) {
 	return Key{Private: base64.StdEncoding.EncodeToString(private.Bytes()), Public: base64.StdEncoding.EncodeToString(private.PublicKey().Bytes())}, nil
 }
 
-type Endpoint struct{ PublicKey, Address string }
+type Endpoint struct {
+	PublicKey, Address string
+	PresharedKey       *PresharedKey
+}
 type Config struct {
 	PrivateKey string
 	Addresses  []netip.Addr
@@ -180,6 +183,12 @@ func (s *Stack) AddPeer(e Endpoint) error {
 		return fmt.Errorf("invalid peer public key: %w", err)
 	}
 	lines := "public_key=" + hex.EncodeToString(public) + "\nreplace_allowed_ips=true\n"
+	if e.PresharedKey != nil {
+		if !e.PresharedKey.Valid() {
+			return fmt.Errorf("invalid WireGuard preshared key")
+		}
+		lines += "preshared_key=" + hex.EncodeToString(e.PresharedKey.key[:]) + "\n"
+	}
 	// Address is an allowed CIDR, optionally followed by @host:port endpoint.
 	parts := strings.SplitN(e.Address, "@", 2)
 	if parts[0] != "" {

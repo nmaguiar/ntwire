@@ -33,6 +33,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.tag }}
+          NTWIRE_UPDATE_PQ_PUBLIC_KEY: ${{ vars.NTWIRE_UPDATE_PQ_PUBLIC_KEY }}
           NTWIRE_UPDATE_PUBLIC_KEY: ${{ vars.NTWIRE_UPDATE_PUBLIC_KEY }}
         run: bash scripts/promote-release.sh "$RELEASE_TAG"
 

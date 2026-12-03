@@ -85,3 +85,5 @@ native macOS GUI bundle; existing checksums remain unchanged. See
 [UPDATES.md](UPDATES.md#release-signing-setup) for key generation, rotation and the
 required per-OS manual acceptance checks. An unprovisioned release remains
 installable through existing installers but unavailable to the self-updaters.
+
+Verify production signing configuration and the locally qualified platforms before promoting a hybrid release. [Hybrid release signing](UPDATES.md#hybrid-manifest-verification) · [Qualification status](POST-QUANTUM-QUALIFICATION.md)

@@ -1063,3 +1063,5 @@ browser instance in its own local user-data directory.
 - Server tunnel `socks.allow_destination_binding` defaults to `false`. It enables authorized hostname offers for native SOCKS tunnels. Chained and transparent SOCKS configurations cannot enable it.
 
 See [Smart Egress Proxy](SMART-EGRESS-PROXY.md) for examples and precedence.
+
+The server accepts `security.post_quantum.mode` and the client accepts `post_quantum_mode`. [Policy, identity enrollment and examples](POST-QUANTUM-SECURITY.md)

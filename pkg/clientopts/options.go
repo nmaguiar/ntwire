@@ -183,6 +183,14 @@ var registry = []Option{
 		Help: `Select a transport mode ("auto", "direct-udp", "udp-relay", "wss"). Default is "auto" (sticky health-driven failover across available transports). When forced to a specific transport, ntwire will use it while healthy and automatically fall back to the best available transport if unavailable.`,
 	},
 	{
+		Name: "companion-key", Kind: KindString, Usage: "ML-DSA-65 companion private key file for SSH authentication", Bind: []Binding{{Command: "connect"}, {Command: "list"}}, Default: strDefault(func(s client.Settings) string { return s.CompanionKeyFile }), Label: "SSH companion key file", Group: "🔒 TLS", Widget: WidgetPath, Advanced: true,
+	}, {
+		Name: "post-quantum", Kind: KindString, Usage: "managed WireGuard security mode (auto, required, disabled)", Bind: []Binding{{Command: "connect"}, {Command: "list"}}, Default: strDefault(func(s client.Settings) string { return s.PostQuantumMode }), Label: "Post-quantum security mode", Group: "🔒 TLS", Widget: WidgetText, Advanced: true,
+	}, {
+		Name: "origin-pin", Kind: KindString, Usage: "independently trusted ntwire origin certificate fingerprint for TLS-terminating proxies", Bind: []Binding{{Command: "connect"}, {Command: "list"}}, Default: strDefault(func(s client.Settings) string { return s.OriginPin }), Label: "Inner origin certificate fingerprint", Group: "🔒 TLS", Widget: WidgetText, Advanced: true,
+	}, {
+		Name: "companion", Kind: KindBool, Usage: "generate a standalone ML-DSA-65 companion key at -o", Bind: []Binding{{Command: "keygen"}}, GUIHidden: true,
+	}, {
 		Name: "known-servers", Kind: KindString, Usage: "known servers file",
 		Bind:  []Binding{{Command: "connect"}, {Command: "list"}},
 		Label: "Known servers file", Group: "🔒 TLS", Widget: WidgetPath, Advanced: true,

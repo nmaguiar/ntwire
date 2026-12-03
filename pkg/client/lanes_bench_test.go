@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"net"
 	"sync"
 	"testing"
 	"time"
@@ -33,11 +34,29 @@ func BenchmarkAdaptiveWSSConcurrency(b *testing.B) {
 	}
 }
 
-func benchmarkAdaptiveWSS(b *testing.B, lanes, flows, payloadBytes int) {
+func BenchmarkManagedWireGuardWSS(b *testing.B) {
+	for _, mode := range []string{"disabled", "required"} {
+		b.Run(mode, func(b *testing.B) {
+			benchmarkAdaptiveWSS(b, 1, 8, 64<<10, mode)
+		})
+	}
+}
+
+func benchmarkAdaptiveWSS(b *testing.B, lanes, flows, payloadBytes int, securityMode ...string) {
 	b.Helper()
 	f := newReconnectFixture(b)
 	cfg := f.serverConfig("100.77.4.0/24", 18250, true, server.TransportConfig{Adaptive: true, AdaptiveMaxLanes: lanes})
-	c, _ := connectMultiLaneFixture(b, f, cfg)
+	var configure []func(*Options)
+	if len(securityMode) != 0 {
+		mode := securityMode[0]
+		cfg.TLS.Ephemeral = true
+		cfg.Security.PostQuantum.Mode = mode
+		configure = append(configure, func(o *Options) { o.PostQuantumMode = mode })
+	}
+	c, _ := connectMultiLaneFixture(b, f, cfg, configure...)
+	if len(securityMode) != 0 && c.State().Security.ManagedPSKInstalled != (securityMode[0] == "required") {
+		b.Fatal("benchmark did not establish the specified protection")
+	}
 	for range lanes - 1 {
 		if _, err := c.openAdaptiveLane(b.Context()); err != nil {
 			b.Fatal(err)
@@ -99,5 +118,44 @@ func benchmarkAdaptiveWSS(b *testing.B, lanes, flows, payloadBytes int) {
 				b.Fatal(err)
 			}
 		}
+	}
+}
+
+// BenchmarkManagedReauthentication records time to replace authorization and
+// time until the first application byte returns on the replacement tunnel.
+func BenchmarkManagedReauthentication(b *testing.B) {
+	for _, mode := range []string{"disabled", "required"} {
+		b.Run(mode, func(b *testing.B) {
+			f := newReconnectFixture(b)
+			cfg := f.serverConfig("100.77.4.0/24", 18250, true, server.TransportConfig{Adaptive: true})
+			cfg.TLS.Ephemeral = true
+			cfg.Security.PostQuantum.Mode = mode
+			c, _ := connectMultiLaneFixture(b, f, cfg, func(o *Options) { o.PostQuantumMode = mode })
+			var reconnect, firstByte time.Duration
+			for b.Loop() {
+				start := time.Now()
+				if err := c.reconnect(); err != nil {
+					b.Fatal(err)
+				}
+				reconnect += time.Since(start)
+				conn, err := net.DialTimeout("tcp", c.LocalAddresses[0], 5*time.Second)
+				if err != nil {
+					b.Fatal(err)
+				}
+				conn.SetDeadline(time.Now().Add(10 * time.Second))
+				_, err = conn.Write([]byte{1})
+				var response [1]byte
+				if err == nil {
+					_, err = io.ReadFull(conn, response[:])
+				}
+				firstByte += time.Since(start)
+				conn.Close()
+				if err != nil || response[0] != 1 {
+					b.Fatal("replacement tunnel did not echo the probe", err)
+				}
+			}
+			b.ReportMetric(float64(reconnect.Microseconds())/float64(b.N), "us/reconnect")
+			b.ReportMetric(float64(firstByte.Microseconds())/float64(b.N), "us/first-byte")
+		})
 	}
 }

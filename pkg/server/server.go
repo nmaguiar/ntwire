@@ -2,19 +2,11 @@ package server
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/nmaguiar/ntwire/pkg/authlimit"
-	"github.com/nmaguiar/ntwire/pkg/oidcauth"
-	"github.com/nmaguiar/ntwire/pkg/pac"
-	"github.com/nmaguiar/ntwire/pkg/protocol"
-	"github.com/nmaguiar/ntwire/pkg/socks"
-	"github.com/nmaguiar/ntwire/pkg/sshkey"
-	"github.com/nmaguiar/ntwire/pkg/wgnet"
-	"github.com/nmaguiar/ntwire/pkg/wstransport"
-	"golang.org/x/crypto/ssh"
 	"log/slog"
 	"net"
 	"net/http"
@@ -27,6 +19,18 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/nmaguiar/ntwire/internal/pqidentity"
+	"github.com/nmaguiar/ntwire/internal/pqsession"
+	"github.com/nmaguiar/ntwire/pkg/authlimit"
+	"github.com/nmaguiar/ntwire/pkg/oidcauth"
+	"github.com/nmaguiar/ntwire/pkg/pac"
+	"github.com/nmaguiar/ntwire/pkg/protocol"
+	"github.com/nmaguiar/ntwire/pkg/socks"
+	"github.com/nmaguiar/ntwire/pkg/sshkey"
+	"github.com/nmaguiar/ntwire/pkg/wgnet"
+	"github.com/nmaguiar/ntwire/pkg/wstransport"
+	"golang.org/x/crypto/ssh"
 )
 
 const (
@@ -45,6 +49,8 @@ const (
 )
 
 type Server struct {
+	innerSlots   chan struct{}
+	innerRates   *authlimit.SourceLimiter
 	acceleration atomic.Pointer[accelerationStatus]
 	Config       Config
 	sessions     *Sessions
@@ -88,7 +94,7 @@ func New(c Config, l *slog.Logger) *Server {
 	if l == nil {
 		l = slog.Default()
 	}
-	s := &Server{Config: c, sessions: NewSessions(), nonces: authlimit.NewNonceCache(nonceTTL, 0), log: l, rates: authlimit.NewSourceLimiter(maxAuthAttemptsPerMinute, time.Minute, 0), adminRates: authlimit.NewSourceLimiter(maxAdminRequestsPerMinute, time.Minute, 0), lifecycle: newLifecycleCounters(), policies: map[string]*compiledPolicy{}, asn: socks.NewASNIndex(), dnsForwardSlots: make(chan struct{}, 64)}
+	s := &Server{innerSlots: make(chan struct{}, 32), innerRates: authlimit.NewSourceLimiter(maxAuthAttemptsPerMinute, time.Minute, 0), Config: c, sessions: NewSessions(), nonces: authlimit.NewNonceCache(nonceTTL, 0), log: l, rates: authlimit.NewSourceLimiter(maxAuthAttemptsPerMinute, time.Minute, 0), adminRates: authlimit.NewSourceLimiter(maxAdminRequestsPerMinute, time.Minute, 0), lifecycle: newLifecycleCounters(), policies: map[string]*compiledPolicy{}, asn: socks.NewASNIndex(), dnsForwardSlots: make(chan struct{}, 64)}
 	s.dnsForward = s.forwardDNS
 	s.nativePeerLifetime = token()
 	for name, policy := range c.DestinationPolicies {
@@ -130,7 +136,10 @@ func newVerifiers(c Config, l *slog.Logger) *oidcauth.Verifiers {
 }
 func (s *Server) Handler() http.Handler {
 	m := http.NewServeMux()
+	m.HandleFunc("GET /v1/security/channel", s.innerControl)
 	m.HandleFunc("GET /v1/info", s.info)
+	m.HandleFunc("POST "+managedSSHPath, s.managedAuth)
+	m.HandleFunc("POST "+managedOIDCPath, s.managedAuth)
 	m.HandleFunc("POST /v1/auth", s.auth)
 	m.HandleFunc("POST /v1/auth/oidc", s.authOIDC)
 	m.HandleFunc("POST /v1/renew", s.renew)
@@ -378,18 +387,20 @@ type dashboardTunnelStats struct {
 }
 
 type dashboardTunnel struct {
-	SessionID     string               `json:"session_id"`
-	Name          string               `json:"name"`
-	Description   string               `json:"description"`
-	Target        string               `json:"target"`
-	VirtualPort   int                  `json:"virtual_port"`
-	Identity      string               `json:"identity"`
-	Method        string               `json:"method"`
-	TunnelIP      string               `json:"tunnel_ip"`
-	Expires       time.Time            `json:"expires"`
-	LatencyMillis uint64               `json:"latency_millis"`
-	Reconnections uint64               `json:"reconnections"`
-	Stats         dashboardTunnelStats `json:"stats"`
+	ManagedPSKInstalled bool                 `json:"managed_psk_installed"`
+	KeyExchangeGroup    string               `json:"psk_key_exchange_group,omitempty"`
+	SessionID           string               `json:"session_id"`
+	Name                string               `json:"name"`
+	Description         string               `json:"description"`
+	Target              string               `json:"target"`
+	VirtualPort         int                  `json:"virtual_port"`
+	Identity            string               `json:"identity"`
+	Method              string               `json:"method"`
+	TunnelIP            string               `json:"tunnel_ip"`
+	Expires             time.Time            `json:"expires"`
+	LatencyMillis       uint64               `json:"latency_millis"`
+	Reconnections       uint64               `json:"reconnections"`
+	Stats               dashboardTunnelStats `json:"stats"`
 	// RelayUDP is present only when this session has a live UDP-relay
 	// allocation and the relay has sent a diagnostic counter report. It is a
 	// token-free hop summary; see relayUDPStatsSummary.
@@ -413,6 +424,10 @@ func (s *Server) dashboardStatus(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			dt := dashboardTunnel{SessionID: session.ID, Name: tunnel.Name, Description: config.Description, Target: config.Target, VirtualPort: tunnel.VirtualPort, Identity: session.Identity, Method: session.Method, TunnelIP: session.TunnelIP, Expires: session.Expires, LatencyMillis: session.LatencyMillis, Reconnections: session.Reconnections, Stats: s.statsFor(session.TunnelIP, tunnel.Name).snapshot()}
+			if session.managed != nil {
+				dt.ManagedPSKInstalled = true
+				dt.KeyExchangeGroup = session.managed.Group()
+			}
 			if relayStats, ok := s.udpRelayStatsFor(session.WireGuardPublicKey); ok {
 				dt.RelayUDP = &relayStats
 			}
@@ -480,6 +495,10 @@ func (s *Server) info(w http.ResponseWriter, r *http.Request) {
 	adaptiveHTTP3 := adaptive && s.adaptive.http3 != nil
 	multiLane := adaptive && s.adaptive.maxLanes > 1
 	config := s.Config
+	origin := ""
+	if s.Config.Security.PostQuantum.Mode != "disabled" && s.tlsManager != nil && s.data != nil {
+		origin = s.tlsManager.Fingerprint()
+	}
 	s.mu.Unlock()
 	if adaptive && r.TLS != nil {
 		caps = append(caps, protocol.CapabilityAdaptiveCarrierV1, protocol.CapabilityAdaptiveMTUV1, protocol.CapabilityAdaptivePerformanceV1)
@@ -524,7 +543,7 @@ func (s *Server) info(w http.ResponseWriter, r *http.Request) {
 			issuers = append(issuers, protocol.OIDCIssuerInfo{Name: iss.Name, Issuer: iss.Issuer, ClientID: iss.ClientID, Scopes: iss.Scopes, GroupsClaim: iss.GroupsClaim})
 		}
 	}
-	info := protocol.InfoResponse{Version: protocol.Version, Capabilities: caps, OIDCIssuers: issuers}
+	info := protocol.InfoResponse{ManagedOrigin: origin, Version: protocol.Version, Capabilities: caps, OIDCIssuers: issuers}
 	if config.MASQUE.Enabled {
 		info.Capabilities = append(info.Capabilities, protocol.CapabilityMASQUERelayV1)
 		info.MASQUE = &protocol.MASQUEInfo{HTTP2URL: config.MASQUE.HTTP2URL, HTTP3URL: config.MASQUE.HTTP3URL, MatchDomains: append([]string(nil), config.MASQUE.MatchDomains...)}
@@ -609,7 +628,7 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request) {
 			s.auditLifecycle("authentication_failed", "ssh", "rejected")
 		}
 	}()
-	if !s.allowSource(r.RemoteAddr) {
+	if !managedPath(r.URL.Path) && !s.allowSource(r.RemoteAddr) {
 		fail(w, http.StatusTooManyRequests, protocol.ErrorRateLimited, "too many authentication attempts")
 		return
 	}
@@ -637,6 +656,17 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request) {
 		fail(w, 401, protocol.ErrorClockSkew, "timestamp outside permitted window")
 		return
 	}
+	if managedPath(r.URL.Path) {
+		binding, err := pqsession.SSHBinding(r.TLS, a.Nonce, a.WireGuardPublicKey)
+		if err != nil || !hmac.Equal([]byte(binding), []byte(a.ChannelBinding)) {
+			fail(w, 403, "pq_binding_required", "invalid SSH channel binding")
+			return
+		}
+	}
+	if managedNonce(a.Nonce) != managedPath(r.URL.Path) || (a.ChannelBinding != "" && !managedPath(r.URL.Path)) {
+		fail(w, 403, "pq_binding_required", "inconsistent SSH authentication channel")
+		return
+	}
 	key, _, err := sshkey.ParsePublicString(a.PublicKey)
 	if err != nil {
 		fail(w, 401, protocol.ErrorUnknownKey, "unknown public key")
@@ -656,7 +686,9 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, err := protocol.SigningPayload(a)
-	if err != nil || sshkey.Verify(key, p, a.Signature) != nil {
+	fp := sshkey.Fingerprint(key)
+	enrolled := s.Config.Auth.CompanionKeys[fp]
+	if err != nil || sshkey.Verify(key, p, a.Signature) != nil || (s.Config.Auth.RequireHybridSSH && enrolled == "") || !pqidentity.Verify(enrolled, a.PQKeyID, a.PQSignature, pqidentity.SSH, p) {
 		fail(w, 401, protocol.ErrorBadSignature, "invalid signature")
 		return
 	}
@@ -668,11 +700,10 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request) {
 		fail(w, 401, protocol.ErrorReplayedNonce, "replayed nonce")
 		return
 	}
-	fp := sshkey.Fingerprint(key)
 	grants := s.grants(grantSubject{Method: "ssh", Fingerprint: fp, Comment: comment})
 	succeeded = s.establishSession(w, r, sessionRequest{
-		Method: "ssh", Identity: fp, Fingerprint: fp, Comment: comment,
-		WireGuardPublicKey: a.WireGuardPublicKey, Info: a.Info, TransportCapabilities: a.TransportCapabilities, RequiredTransportCapabilities: a.RequiredTransportCapabilities, QueryOnly: a.QueryOnly, TunnelMTU: a.TunnelMTU,
+		Method: "ssh", Identity: fp, Fingerprint: fp, Comment: comment, Companion: a.PQKeyID,
+		SecurityPolicy: a.SecurityPolicy, WireGuardPublicKey: a.WireGuardPublicKey, Info: a.Info, TransportCapabilities: a.TransportCapabilities, RequiredTransportCapabilities: a.RequiredTransportCapabilities, QueryOnly: a.QueryOnly, TunnelMTU: a.TunnelMTU,
 	}, grants)
 }
 
@@ -687,7 +718,7 @@ func (s *Server) authOIDC(w http.ResponseWriter, r *http.Request) {
 			s.auditLifecycle("authentication_failed", "oidc", "rejected")
 		}
 	}()
-	if !s.allowSource(r.RemoteAddr) {
+	if !managedPath(r.URL.Path) && !s.allowSource(r.RemoteAddr) {
 		fail(w, http.StatusTooManyRequests, protocol.ErrorRateLimited, "too many authentication attempts")
 		return
 	}
@@ -728,7 +759,7 @@ func (s *Server) authOIDC(w http.ResponseWriter, r *http.Request) {
 	grants := s.grants(grantSubject{Method: "oidc", Email: identity.Email, Domain: identity.Domain, Groups: identity.Groups})
 	succeeded = s.establishSession(w, r, sessionRequest{
 		Method: "oidc", Identity: identity.Email, Issuer: identity.IssuerName, Groups: identity.Groups, OIDCIssuer: identity.Issuer, OIDCSubject: identity.Subject,
-		WireGuardPublicKey: a.WireGuardPublicKey, Info: a.Info, TransportCapabilities: a.TransportCapabilities, RequiredTransportCapabilities: a.RequiredTransportCapabilities, QueryOnly: a.QueryOnly, TunnelMTU: a.TunnelMTU,
+		SecurityPolicy: a.SecurityPolicy, WireGuardPublicKey: a.WireGuardPublicKey, Info: a.Info, TransportCapabilities: a.TransportCapabilities, RequiredTransportCapabilities: a.RequiredTransportCapabilities, QueryOnly: a.QueryOnly, TunnelMTU: a.TunnelMTU,
 	}, grants)
 }
 
@@ -736,6 +767,8 @@ func (s *Server) authOIDC(w http.ResponseWriter, r *http.Request) {
 // once a request has already been authenticated (SSH signature verified, or
 // OIDC ID token verified).
 type sessionRequest struct {
+	SecurityPolicy                string
+	Companion                     string
 	Method                        string
 	Identity                      string
 	Fingerprint                   string   // ssh only
@@ -760,9 +793,23 @@ type sessionRequest struct {
 // (e.g. `ntwire list`) never occupies a max_sessions_per_key slot or a
 // WireGuard peer/IP.
 func (s *Server) establishSession(w http.ResponseWriter, r *http.Request, req sessionRequest, grants []TunnelConfig) bool {
-	if !req.QueryOnly && s.Config.Auth.MaxSessionsPerKey > 0 && s.sessions.CountIdentity(req.Method, req.Identity, req.OIDCIssuer, req.OIDCSubject) >= s.Config.Auth.MaxSessionsPerKey {
-		fail(w, 429, protocol.ErrorMaxSessions, "maximum sessions for key reached")
+	protected := managedPath(r.URL.Path)
+	mode := s.Config.Security.PostQuantum.Mode
+	if !req.QueryOnly && ((mode == "required" && !protected) || (mode == "disabled" && protected)) {
+		s.observe("pq_policy_rejected", req.Method)
+		fail(w, 403, "pq_policy", "authentication does not satisfy server post-quantum policy")
 		return false
+	}
+	if protected && !req.QueryOnly && s.data == nil {
+		fail(w, 403, "pq_unavailable", "managed WireGuard data plane required")
+		return false
+	}
+	if !req.QueryOnly && s.Config.Auth.MaxSessionsPerKey > 0 && s.sessions.CountIdentity(req.Method, req.Identity, req.OIDCIssuer, req.OIDCSubject) >= s.Config.Auth.MaxSessionsPerKey {
+		existing, ok := s.sessions.FindWireGuardPublicKey(req.WireGuardPublicKey)
+		if !protected || !ok || existing.managed == nil || existing.Method != req.Method || existing.Identity != req.Identity || existing.OIDCIssuer != req.OIDCIssuer || existing.OIDCSubject != req.OIDCSubject {
+			fail(w, 429, protocol.ErrorMaxSessions, "maximum sessions for key reached")
+			return false
+		}
 	}
 	grants, ttl, err := s.authorize(r, authContext{
 		Method: req.Method, Identity: req.Identity, Fingerprint: req.Fingerprint, Comment: req.Comment,
@@ -784,7 +831,7 @@ func (s *Server) establishSession(w http.ResponseWriter, r *http.Request, req se
 	if req.QueryOnly {
 		s.observe("authentication_success", req.Method)
 		s.log.Info("query-only authentication allowed", "method", req.Method, "identity", req.Identity)
-		write(w, 200, protocol.AuthResponse{Tunnels: v, Identity: req.Identity, Method: req.Method, PortalEnabled: s.Config.Portal.Enabled})
+		write(w, 200, protocol.AuthResponse{VerifiedCompanion: req.Companion, Tunnels: v, Identity: req.Identity, Method: req.Method, PortalEnabled: s.Config.Portal.Enabled})
 		return true
 	}
 	// Authentication holds operationMu. Retire expired peers before reusing
@@ -819,6 +866,13 @@ func (s *Server) establishSession(w http.ResponseWriter, r *http.Request, req se
 		}
 	}
 	var flowLifetime context.Context
+	var managed *pqsession.Keys
+	if protected {
+		ttl = min(ttl, pqsession.MaxKeyAge)
+	}
+	var receipt *protocol.ManagedPeerSecurity
+	var peerPSK *wgnet.PresharedKey
+	sessionID := ""
 	tunnelIP := ""
 	serverKey := ""
 	serverTunnelIP := ""
@@ -846,8 +900,33 @@ func (s *Server) establishSession(w http.ResponseWriter, r *http.Request, req se
 				}
 			}
 		}
+		if protected {
+			lane := "parent"
+			serverKey = s.data.stack.PublicKey()
+			if useAdaptive {
+				lane = adaptive.LaneID
+				serverKey = s.adaptive.data.stack.PublicKey()
+			}
+			sessionID = token()
+			principal := principalBinding(req)
+			var proof string
+			managed, proof, err = pqsession.Establish(r.TLS, pqsession.Scope{ClientPolicy: req.SecurityPolicy, ServerPolicy: pqsession.EffectivePolicy(mode), Session: sessionID, Principal: principal, Method: req.Method, ClientKey: canonical, ServerKey: serverKey, Lane: lane, Capabilities: caps})
+			if err == nil {
+				peerPSK, err = managed.Peer(lane, canonical)
+			}
+			if err != nil {
+				fail(w, 403, "pq_unavailable", "managed key derivation failed")
+				return false
+			}
+			receipt = &protocol.ManagedPeerSecurity{ServerPolicy: pqsession.EffectivePolicy(mode), Principal: principal, Confirmation: proof}
+		}
 		if old, ok := s.sessions.FindWireGuardPublicKey(req.WireGuardPublicKey); ok {
-			if old.Method != req.Method || old.Identity != req.Identity || old.Issuer != req.Issuer {
+			if old.managed != nil && !protected {
+				s.observe("pq_downgrade_rejected", req.Method)
+				fail(w, 403, "pq_downgrade", "protected peer requires managed authentication")
+				return false
+			}
+			if old.Method != req.Method || old.Identity != req.Identity || old.Issuer != req.Issuer || old.OIDCIssuer != req.OIDCIssuer || old.OIDCSubject != req.OIDCSubject {
 				fail(w, 403, protocol.ErrorNotAllowed, "wireguard key belongs to another principal")
 				return false
 			}
@@ -857,8 +936,11 @@ func (s *Server) establishSession(w http.ResponseWriter, r *http.Request, req se
 			}
 			tunnelIP = old.TunnelIP
 			s.sessions.Delete(old.Token)
-			if old.Adaptive != nil || useAdaptive {
-				s.dropSession(old)
+			if old.Adaptive != nil || useAdaptive || old.managed != nil || protected {
+				if !s.dropSession(old) {
+					fail(w, 503, "pq_peer_cleanup", "could not retire previous WireGuard association")
+					return false
+				}
 			}
 		} else {
 			if useAdaptive && s.adaptive.full() {
@@ -878,10 +960,10 @@ func (s *Server) establishSession(w http.ResponseWriter, r *http.Request, req se
 			return false
 		}
 		if useAdaptive {
-			flowLifetime, err = s.adaptive.add(adaptive, req.WireGuardPublicKey, tunnelIP)
+			flowLifetime, err = s.adaptive.addWithPSK(adaptive, req.WireGuardPublicKey, tunnelIP, peerPSK)
 			serverKey = s.adaptive.data.stack.PublicKey()
 		} else {
-			err = s.addPeer(req.WireGuardPublicKey, tunnelIP)
+			err = addDataPlanePeer(s.data, req.WireGuardPublicKey, tunnelIP, "", peerPSK)
 			serverKey = s.data.stack.PublicKey()
 		}
 		if err != nil {
@@ -890,7 +972,7 @@ func (s *Server) establishSession(w http.ResponseWriter, r *http.Request, req se
 		}
 		serverTunnelIP = s.data.serverIP.String()
 	}
-	session := s.sessions.Create(CreateParams{
+	session := s.sessions.Create(CreateParams{sessionID: sessionID, managed: managed, companion: req.Companion,
 		Method: req.Method, Identity: req.Identity, Fingerprint: req.Fingerprint, Issuer: req.Issuer, Groups: req.Groups, OIDCIssuer: req.OIDCIssuer, OIDCSubject: req.OIDCSubject,
 		WireGuardPublicKey: req.WireGuardPublicKey, TunnelIP: tunnelIP, Tunnels: v, TTL: ttl,
 		LatencyMillis: req.Info.LatencyMillis, Reconnections: req.Info.Reconnections,
@@ -903,10 +985,15 @@ func (s *Server) establishSession(w http.ResponseWriter, r *http.Request, req se
 	}
 	s.log.Info("authentication allowed", "method", session.Method, "identity", session.Identity, "session", session.ID)
 	s.log.Debug("session established", "session", session.ID, "wireguard_public_key", req.WireGuardPublicKey, "tunnel_ip", tunnelIP, "tunnels", tunnelNames(v), "ttl_seconds", int(ttl.Seconds()))
+	if managed != nil {
+		s.observe("pq_managed_session_established", session.Method)
+	} else if mode != "disabled" {
+		s.observe("pq_classical_compatibility", session.Method)
+	}
 	s.observe("authentication_success", session.Method)
 	s.observe("session_created", session.Method)
 	s.audit("auth_allowed", session, "", 0)
-	response := protocol.AuthResponse{SessionID: session.ID, Token: session.Token, TunnelIP: tunnelIP, ServerTunnelIP: serverTunnelIP, ServerPublicKey: serverKey, TTLSeconds: int(ttl.Seconds()), Tunnels: v, Identity: session.Identity, Method: session.Method, ServerName: s.Config.Listen.Name, PortalEnabled: s.Config.Portal.Enabled, Multipath: multipath, TransportCapabilities: caps, Adaptive: adaptive}
+	response := protocol.AuthResponse{VerifiedCompanion: req.Companion, ManagedSecurity: receipt, SessionID: session.ID, Token: session.Token, TunnelIP: tunnelIP, ServerTunnelIP: serverTunnelIP, ServerPublicKey: serverKey, TTLSeconds: int(ttl.Seconds()), Tunnels: v, Identity: session.Identity, Method: session.Method, ServerName: s.Config.Listen.Name, PortalEnabled: s.Config.Portal.Enabled, Multipath: multipath, TransportCapabilities: caps, Adaptive: adaptive}
 	if !useAdaptive {
 		response.UDP = s.advertisedUDPEndpoint()
 		response.UDPAlt = s.alternateUDPEndpoint(response.UDP)
@@ -1171,6 +1258,14 @@ func (s *Server) renew(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if old.managed != nil {
+		payload, err := json.Marshal(body)
+		if err != nil || !hmac.Equal([]byte(old.managed.RenewalProof(pqsession.RenewalRequest, t, payload)), []byte(r.Header.Get(pqsession.RenewalHeader))) {
+			s.observe("pq_renewal_confirmation_failed", old.Method)
+			fail(w, 403, "pq_confirmation_failed", "managed renewal authorization failed")
+			return
+		}
+	}
 	grants := make([]TunnelConfig, 0)
 	for _, p := range old.Tunnels {
 		for _, c := range s.Config.Tunnels {
@@ -1190,6 +1285,15 @@ func (s *Server) renew(w http.ResponseWriter, r *http.Request) {
 		fail(w, 403, protocol.ErrorNotAllowed, "authorization denied")
 		return
 	}
+	if old.managed != nil {
+		bounded, renew := old.managed.RenewalTTL(time.Now(), ttl)
+		if !renew {
+			s.observe("pq_fresh_exchange_required", old.Method)
+			fail(w, 409, "pq_reauthentication_required", "fresh managed authentication required")
+			return
+		}
+		ttl = bounded
+	}
 	v := make([]protocol.Tunnel, 0, len(grants))
 	for _, g := range grants {
 		v = append(v, protocol.Tunnel{Name: g.Name, Description: g.Description, VirtualPort: g.VirtualPort, Protocol: g.Protocol, UDPIdleTimeout: g.UDPIdleTimeout, LocalPort: g.LocalPort, LocalHost: g.LocalHost, TargetHint: g.Target, EgressClass: g.egressClass(), EgressUDP: g.nativeSOCKSEgress(), EgressNumericDomain: g.nativeSOCKSEgress(), EgressDestinationBind: g.nativeSOCKSEgress() && g.Socks.AllowDestinationBinding,
@@ -1205,13 +1309,13 @@ func (s *Server) renew(w http.ResponseWriter, r *http.Request) {
 		fail(w, 401, protocol.ErrorInvalidRequest, "invalid session")
 		return
 	}
-	if old.Adaptive == nil && old.WireGuardPublicKey != "" {
+	if old.managed == nil && old.Adaptive == nil && old.WireGuardPublicKey != "" {
 		_ = s.addPeer(old.WireGuardPublicKey, old.TunnelIP)
 	}
 	s.log.Debug("session renewed", "old_session", old.ID, "session", n.ID, "identity", n.Identity, "tunnels", tunnelNames(v), "ttl_seconds", int(ttl.Seconds()))
 	s.observe("session_renewed", n.Method)
 	s.audit("session_renewed", n, "", 0)
-	response := protocol.AuthResponse{SessionID: n.ID, Token: n.Token, TTLSeconds: int(ttl.Seconds()), Tunnels: v, Identity: n.Identity, Method: n.Method, ServerName: s.Config.Listen.Name, PortalEnabled: s.Config.Portal.Enabled, Multipath: n.Multipath, TransportCapabilities: transportCapabilities(n.Multipath, n.PathMTU, n.Promote)}
+	response := protocol.AuthResponse{VerifiedCompanion: n.companion, SessionID: n.ID, Token: n.Token, TTLSeconds: int(ttl.Seconds()), Tunnels: v, Identity: n.Identity, Method: n.Method, ServerName: s.Config.Listen.Name, PortalEnabled: s.Config.Portal.Enabled, Multipath: n.Multipath, TransportCapabilities: transportCapabilities(n.Multipath, n.PathMTU, n.Promote)}
 	if n.Adaptive == nil {
 		response.UDP = s.advertisedUDPEndpoint()
 		response.UDPAlt = s.alternateUDPEndpoint(response.UDP)
@@ -1224,6 +1328,17 @@ func (s *Server) renew(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		response.TransportCapabilities = n.Adaptive.Capabilities()
+	}
+	if n.managed != nil {
+		payload, err := json.Marshal(response)
+		if err != nil {
+			fail(w, 500, protocol.ErrorInvalidRequest, "could not encode renewal")
+			return
+		}
+		w.Header().Set(pqsession.RenewalHeader, n.managed.RenewalProof(pqsession.RenewalResponse, t, payload))
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(payload)
+		return
 	}
 	write(w, 200, response)
 }
@@ -1493,13 +1608,35 @@ func (s *Server) Reload(c Config) {
 		if !c.NativeWireGuard.Enabled {
 			nextNative = nil
 		}
-		s.reconcileNativePeers(oldNative, nextNative)
+		if err := s.reconcileNativePeers(oldNative, nextNative); err != nil {
+			// A failed device mutation leaves peer identity and AllowedIPs uncertain.
+			// Fence this device before releasing the configuration lock.
+			closeErr := s.data.stack.Close()
+			s.log.Error("native peer reconciliation failed; data plane requires restart", "error", err, "close_error", closeErr)
+		}
 	}
 	validIssuers := map[string]bool{}
 	for _, iss := range c.Auth.OIDC.Issuers {
 		validIssuers[iss.Name] = true
 	}
 	for _, v := range s.sessions.All() {
+		if c.Security.PostQuantum.Mode == "required" && v.managed == nil {
+			s.sessions.Delete(v.Token)
+			s.dropSession(v)
+			continue
+		}
+		if v.Method == "ssh" {
+			enrolled := c.Auth.CompanionKeys[v.Fingerprint]
+			current := ""
+			if key, err := pqidentity.Public(enrolled); err == nil {
+				current = pqidentity.ID(key)
+			}
+			if current != v.companion || c.Auth.RequireHybridSSH && current == "" {
+				s.sessions.Delete(v.Token)
+				s.dropSession(v)
+				continue
+			}
+		}
 		if v.Method == "oidc" {
 			if !validIssuers[v.Issuer] {
 				s.sessions.Delete(v.Token)
@@ -1564,12 +1701,13 @@ func emailDomain(email string) string {
 // the address comes from RelayOpen.client_addr, which docs/SECURITY.md already
 // documents as relay-controlled, so this bounds honest load rather than a
 // determined attacker behind a hostile relay.
-func (s *Server) allowSource(remote string) bool {
+func (s *Server) allowSource(remote string) bool { return s.rates.Allow(sourceHost(remote)) }
+func sourceHost(remote string) string {
 	host, _, _ := net.SplitHostPort(remote)
 	if host == "" {
 		host = remote
 	}
-	return s.rates.Allow(host)
+	return host
 }
 func (s *Server) audit(event string, session Session, reason string, risk int) {
 	s.mu.Lock()

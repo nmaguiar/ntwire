@@ -98,6 +98,8 @@ ports:
 # second chart-specific configuration language.
 server:
   config:
+    # Upgraded images default to auto. Explicit enforcement is optional.
+    # security: {post_quantum: {mode: required}}
     listen:
       https: ":8443"
       wireguard: ":51820"

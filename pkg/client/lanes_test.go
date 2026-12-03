@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -54,7 +55,21 @@ func connectMultiLaneFixture(t testing.TB, f *reconnectFixture, cfg server.Confi
 		t.Fatal(err)
 	}
 	t.Cleanup(s.Close)
-	h := httptest.NewTLSServer(s.Handler())
+	h := httptest.NewUnstartedServer(s.Handler())
+	if cfg.TLS.Ephemeral {
+		manager, err := server.NewTLSManager(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.SetTLSManager(manager)
+		h.TLS = manager.Config()
+		cert, err := h.TLS.GetCertificate(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.TLS.Certificates = []tls.Certificate{*cert}
+	}
+	h.StartTLS()
 	t.Cleanup(h.Close)
 	ca := filepath.Join(f.dir, "server.pem")
 	if err := os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: h.Certificate().Raw}), 0600); err != nil {
@@ -62,7 +77,7 @@ func connectMultiLaneFixture(t testing.TB, f *reconnectFixture, cfg server.Confi
 	}
 	options := Options{
 		AdaptiveCarrier: true, NoDirectUpgrade: true, NoWebUI: true, NoSystemProxy: true, CAFile: ca,
-		StatusFile: filepath.Join(f.dir, "multilane.json"), Logger: slog.New(slog.DiscardHandler), renewInterval: time.Hour,
+		KnownServersFile: filepath.Join(f.dir, "known"), StatusFile: filepath.Join(f.dir, "multilane.json"), Logger: slog.New(slog.DiscardHandler), renewInterval: time.Hour,
 	}
 	for _, update := range configure {
 		update(&options)

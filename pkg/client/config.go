@@ -57,6 +57,9 @@ func GenerateIdentity(path string) (string, error) {
 // Settings is the optional persistent configuration stored at
 // ~/.ntwire/config.yaml. Command-line flags take precedence over these values.
 type Settings struct {
+	CompanionKeyFile   string                                 `yaml:"companion_key_file,omitempty"`
+	PostQuantumMode    string                                 `yaml:"post_quantum_mode,omitempty"`
+	OriginPin          string                                 `yaml:"origin_pin,omitempty"`
 	BrowserProfilesDir string                                 `yaml:"browser_profiles_dir,omitempty"`
 	BrowserProfiles    map[string]browseropen.ProfileSettings `yaml:"browser_profiles,omitempty"`
 	BrowserArgs        []string                               `yaml:"browser_args,omitempty"`
@@ -164,6 +167,7 @@ var settingsUIFields = []struct {
 	{Field: "BrowserProfiles", YAMLKey: "browser_profiles"},
 	{Field: "BrowserExecutable", YAMLKey: "browser_executable"},
 	{Field: "CAFile", YAMLKey: "ca_file"},
+	{Field: "PostQuantumMode", YAMLKey: "post_quantum_mode"}, {Field: "CompanionKeyFile", YAMLKey: "companion_key_file"}, {Field: "OriginPin", YAMLKey: "origin_pin"},
 	{Field: "Insecure", YAMLKey: "insecure", Bool: true},
 	{Field: "HTTPSProxy", YAMLKey: "https_proxy"},
 	{Field: "NoSystemProxy", YAMLKey: "no_system_proxy", Bool: true},

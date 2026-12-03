@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/nmaguiar/ntwire/internal/pqidentity"
 	"github.com/nmaguiar/ntwire/pkg/authlimit"
 	"github.com/nmaguiar/ntwire/pkg/protocol"
 	"github.com/nmaguiar/ntwire/pkg/sshkey"
@@ -18,9 +19,10 @@ import (
 // Registration is one relay.yaml registrations[] entry, resolved to a parsed
 // public key at load time.
 type Registration struct {
-	Name      string
-	PublicKey ssh.PublicKey
-	Listen    string
+	PQPublicKey string
+	Name        string
+	PublicKey   ssh.PublicKey
+	Listen      string
 }
 
 // Limits bounds resource usage per tenant; DialBackTimeout doubles as the
@@ -49,7 +51,8 @@ type Limits struct {
 
 // Agent is a live control connection for one registered tenant name.
 type Agent struct {
-	Name string
+	Companion string
+	Name      string
 	// Fingerprint is the registering key's fingerprint, recorded so a
 	// config reload can evict this agent if its name's registration has
 	// since been rebound to a different key (see ReplaceRegistrations).
@@ -249,7 +252,7 @@ func (r *Registry) Register(req protocol.RelayRegisterRequest) (name, fingerprin
 		return "", "", &RegisterError{Code: protocol.ErrorUnknownKey, Message: "unknown public key"}
 	}
 	payload, err := protocol.RelayRegisterPayload(req)
-	if err != nil || sshkey.Verify(reg.PublicKey, payload, req.Signature) != nil {
+	if err != nil || sshkey.Verify(reg.PublicKey, payload, req.Signature) != nil || !pqidentity.Verify(reg.PQPublicKey, req.PQKeyID, req.PQSignature, pqidentity.Relay, payload) {
 		return "", "", &RegisterError{Code: protocol.ErrorBadSignature, Message: "invalid signature"}
 	}
 	if !r.nonces.Use(req.Nonce) {
@@ -273,7 +276,30 @@ func relayCapabilities() []string {
 // This is both how a duplicate claim is rejected and how a server
 // reconnecting after a drop replaces its own stale connection.
 func (r *Registry) RegisterAgent(name string, agent *Agent) {
+	r.publishAgent(name, agent, false)
+}
+func (r *Registry) publishAgent(name string, agent *Agent, recheck bool) bool {
 	r.mu.Lock()
+	if recheck {
+		reg, ok := r.byFingerprint[agent.Fingerprint]
+		if !ok || reg.Name != name {
+			r.mu.Unlock()
+			return false
+		}
+		id := ""
+		if reg.PQPublicKey != "" {
+			k, err := pqidentity.Public(reg.PQPublicKey)
+			if err != nil {
+				r.mu.Unlock()
+				return false
+			}
+			id = pqidentity.ID(k)
+		}
+		if id != agent.Companion {
+			r.mu.Unlock()
+			return false
+		}
+	}
 	t := r.tenants[name]
 	if t == nil {
 		t = &tenantState{}
@@ -285,6 +311,7 @@ func (r *Registry) RegisterAgent(name string, agent *Agent) {
 	if old != nil {
 		old.Close()
 	}
+	return true
 }
 
 // DeregisterAgent clears the live agent for name, but only if agent is still
@@ -474,6 +501,7 @@ func (r *Registry) ReplaceRegistrations(registrations []Registration) {
 		byFP[fp] = reg
 		fpByName[reg.Name] = fp
 	}
+	previous := r.byFingerprint
 	r.byFingerprint = byFP
 	var evicted []*Agent
 	for name, t := range r.tenants {
@@ -481,7 +509,7 @@ func (r *Registry) ReplaceRegistrations(registrations []Registration) {
 			continue
 		}
 		newFP, stillRegistered := fpByName[name]
-		if !stillRegistered || newFP != t.agent.Fingerprint {
+		if !stillRegistered || newFP != t.agent.Fingerprint || previous[newFP].PQPublicKey != byFP[newFP].PQPublicKey {
 			evicted = append(evicted, t.agent)
 			t.agent = nil
 		}

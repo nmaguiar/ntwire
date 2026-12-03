@@ -65,7 +65,7 @@ func newHTTP3CarrierFixture(t testing.TB, mtu int, enableHTTP2 bool) (*httptest.
 		t.Fatal(err)
 	}
 	opts := Options{
-		AdaptiveCarrier: true, CAFile: ca, NoWebUI: true, NoSystemProxy: true, IPVersion: "4",
+		AdaptiveCarrier: true, KnownServersFile: filepath.Join(f.dir, "known"), CAFile: ca, NoWebUI: true, NoSystemProxy: true, IPVersion: "4",
 		StatusFile: filepath.Join(f.dir, "adaptive-http3.json"), Logger: logger, renewInterval: time.Hour,
 	}
 	return h, listen, func() (*Connection, error) {

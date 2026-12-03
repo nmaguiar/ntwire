@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nmaguiar/ntwire/internal/pqidentity"
 	"github.com/nmaguiar/ntwire/pkg/protocol"
 	"github.com/nmaguiar/ntwire/pkg/sshkey"
 	"golang.org/x/crypto/ssh"
@@ -509,5 +510,57 @@ func TestRegistry_DeregisterOnlyClearsCurrentAgent(t *testing.T) {
 	reg.DeregisterAgent("home", first)
 	if _, err := reg.Open(context.Background(), "home", "1.1.1.1:1", "home.relay.test"); err == ErrTenantUnknown {
 		t.Fatal("deregistering a stale agent incorrectly took the tenant offline")
+	}
+}
+
+func TestRelayHybridRegistration(t *testing.T) {
+	k := generateTestKey(t)
+	path := t.TempDir() + "/companion"
+	public, err := pqidentity.Generate(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	private, err := pqidentity.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg := NewRegistry([]Registration{{Name: "home", PublicKey: k.pub, PQPublicKey: public}}, testLimits())
+	r := signedRegisterRequest(t, k, "home", "hybrid-identity")
+	if _, _, err := reg.Register(r); err == nil {
+		t.Fatal("missing companion accepted")
+	}
+	r.PQKeyID = pqidentity.ID(private.PublicKey())
+	r.Capabilities = []string{"multipath-v3"}
+	payload, err := protocol.RelayRegisterPayload(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Signature, err = sshkey.SignFile(k.path, payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.PQSignature, err = pqidentity.Sign(private, pqidentity.Relay, payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrong := r
+	wrong.Capabilities = nil
+	if _, _, err := reg.Register(wrong); err == nil {
+		t.Fatal("changed capabilities accepted")
+	}
+	if _, _, err := reg.Register(r); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := reg.Register(r); err == nil {
+		t.Fatal("duplicate accepted")
+	}
+	closed := false
+	a := &Agent{Fingerprint: sshkey.Fingerprint(k.pub), Companion: r.PQKeyID, Close: func() { closed = true }}
+	if !reg.publishAgent("home", a, true) {
+		t.Fatal("valid enrollment rejected")
+	}
+	reg.ReplaceRegistrations([]Registration{{Name: "home", PublicKey: k.pub}})
+	if !closed || reg.publishAgent("home", a, true) {
+		t.Fatal("revoked enrollment survived")
 	}
 }

@@ -7,6 +7,8 @@ import (
 	"io"
 	"net"
 	"testing"
+
+	"github.com/nmaguiar/ntwire/internal/tlspolicy"
 )
 
 // captureRawClientHello drives a real crypto/tls client handshake over a
@@ -20,7 +22,7 @@ func captureRawClientHello(t *testing.T, serverName string) []byte {
 	defer serverConn.Close()
 
 	go func() {
-		cfg := &tls.Config{ServerName: serverName, InsecureSkipVerify: true, MinVersion: tls.VersionTLS12, MaxVersion: tls.VersionTLS13}
+		cfg := &tls.Config{CurvePreferences: tlspolicy.Groups(), ServerName: serverName, InsecureSkipVerify: true, MinVersion: tls.VersionTLS12, MaxVersion: tls.VersionTLS13}
 		_ = tls.Client(clientConn, cfg).Handshake()
 	}()
 

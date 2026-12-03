@@ -368,7 +368,7 @@ func (a *agentServer) handleControl(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var closeOnce sync.Once
-	agent := &Agent{Name: name, Fingerprint: fingerprint}
+	agent := &Agent{Name: name, Fingerprint: fingerprint, Companion: req.PQKeyID}
 	agent.Push = func(open protocol.RelayOpen) error {
 		b, err := json.Marshal(open)
 		if err != nil {
@@ -392,7 +392,10 @@ func (a *agentServer) handleControl(w http.ResponseWriter, r *http.Request) {
 		closeOnce.Do(func() { ws.Close(websocket.StatusNormalClosure, "replaced") })
 	}
 
-	a.registry.RegisterAgent(name, agent)
+	if !a.registry.publishAgent(name, agent, true) {
+		agent.Close()
+		return
+	}
 	defer a.registry.DeregisterAgent(name, agent)
 	releasePending()
 	a.mu.Lock()
@@ -430,7 +433,7 @@ func (a *agentServer) handleControl(w http.ResponseWriter, r *http.Request) {
 	defer a.log.Info("server disconnected", "name", name, "fingerprint", fingerprint)
 
 	capabilities := protocol.IntersectCapabilities(req.Capabilities, relayCapabilities())
-	b, _ := json.Marshal(protocol.RelayRegisterResponse{Version: protocol.Version, Name: name, Domain: a.domain, ReflectAddr: reflectAddr, UDPRelayAddr: udpRelayAddr, NativeWireGuardAddr: nativeAddr, NativeWireGuardToken: nativeToken, RelayVersion: buildinfo.String(), Capabilities: capabilities})
+	b, _ := json.Marshal(protocol.RelayRegisterResponse{VerifiedCompanion: req.PQKeyID, Version: protocol.Version, Name: name, Domain: a.domain, ReflectAddr: reflectAddr, UDPRelayAddr: udpRelayAddr, NativeWireGuardAddr: nativeAddr, NativeWireGuardToken: nativeToken, RelayVersion: buildinfo.String(), Capabilities: capabilities})
 	writeMu.Lock()
 	err = ws.Write(ctx, websocket.MessageText, b)
 	writeMu.Unlock()

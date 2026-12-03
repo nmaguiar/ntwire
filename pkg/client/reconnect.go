@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/nmaguiar/ntwire/internal/localproxy"
+	"github.com/nmaguiar/ntwire/internal/pqsession"
 	"github.com/nmaguiar/ntwire/pkg/protocol"
 	"github.com/nmaguiar/ntwire/pkg/wgnet"
 	"github.com/nmaguiar/ntwire/pkg/wstransport"
@@ -18,6 +19,8 @@ import (
 
 // connectionNetwork owns one generation of the client data plane.
 type connectionNetwork struct {
+	handshakeVerified                atomic.Bool
+	managed                          *pqsession.Keys
 	stack                            *wgnet.Stack
 	hybrid                           *wstransport.Hybrid
 	adaptive                         *adaptiveCarrierClient
@@ -68,13 +71,18 @@ func (c *Connection) applyReconnectedSession(auth authResult) error {
 	c.mu.Unlock()
 
 	next := previous
-	replaced := previous == nil || !previous.matches(auth.response)
+	replaced := auth.managed != nil || previous == nil || !previous.matches(auth.response)
 	if replaced {
 		if privateKey == "" {
 			return fmt.Errorf("connection has no WireGuard key for recovery")
 		}
 		var err error
-		next, err = newConnectionNetwork(context.Background(), auth.response, privateKey, c.base, c.http, c.options)
+		options := c.options
+		options.peerKeys = nil
+		if auth.managed != nil {
+			options.peerKeys = auth.managed.keys
+		}
+		next, err = newConnectionNetwork(context.Background(), auth.response, privateKey, c.base, c.http, options)
 		if err != nil {
 			return fmt.Errorf("rebuild tunnel: %w", err)
 		}
@@ -146,6 +154,7 @@ func (c *Connection) applyReconnectedSession(auth authResult) error {
 		lt.idleTimeout = grant.UDPIdleTimeout
 		c.LocalAddresses = append(c.LocalAddresses, lt.localAddr)
 	}
+
 	c.Response, c.token = auth.response, auth.response.Token
 	c.method, c.issuer = auth.method, auth.issuer
 	c.expiresAt = time.Time{}
@@ -373,7 +382,12 @@ func newConnectionNetwork(ctx context.Context, r protocol.AuthResponse, privateK
 			endpoint = wstransport.WSSentinel
 		}
 	}
-	if err = st.AddPeer(wgnet.Endpoint{PublicKey: r.ServerPublicKey, Address: allowedIPsForFamily(clientIP) + "@" + endpoint}); err != nil {
+	psk, err := managedPeerKey(options.peerKeys, "parent", st.PublicKey())
+	if err != nil {
+		st.Close()
+		return nil, err
+	}
+	if err = st.AddPeer(wgnet.Endpoint{PresharedKey: psk, PublicKey: r.ServerPublicKey, Address: allowedIPsForFamily(clientIP) + "@" + endpoint}); err != nil {
 		st.Close()
 		return nil, err
 	}
@@ -381,5 +395,23 @@ func newConnectionNetwork(ctx context.Context, r protocol.AuthResponse, privateK
 	if multipath != nil && transport != "" {
 		multipath.SetForced(transport)
 	}
-	return &connectionNetwork{stack: st, hybrid: hybrid, multipath: multipath, clientIP: clientIP, serverIP: serverIP, udpEndpoint: udpEndpoint, udpAlt: udpAlt, mismatch: mismatch, transport: transport, useWS: useWS, multipathV3: multipathV3, response: r}, nil
+	return &connectionNetwork{managed: options.peerKeys, stack: st, hybrid: hybrid, multipath: multipath, clientIP: clientIP, serverIP: serverIP, udpEndpoint: udpEndpoint, udpAlt: udpAlt, mismatch: mismatch, transport: transport, useWS: useWS, multipathV3: multipathV3, response: r}, nil
+}
+
+// A managed connectionNetwork owns a fresh local device. No earlier
+// WireGuard keypair can contribute a handshake timestamp to this peer.
+func (n *connectionNetwork) keyState() string {
+	if n.managed == nil {
+		return "classical-compatible"
+	}
+	if !n.handshakeVerified.Load() && n.stack != nil {
+		stamp, ok, err := n.stack.LastHandshake(n.response.ServerPublicKey)
+		if err == nil && ok && stamp.After(time.Unix(0, 0)) {
+			n.handshakeVerified.Store(true)
+		}
+	}
+	if n.handshakeVerified.Load() {
+		return "hybrid-pq"
+	}
+	return "installed-awaiting-handshake"
 }

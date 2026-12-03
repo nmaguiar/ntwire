@@ -16,6 +16,8 @@ import (
 // CertificateDetails describes the certificates presented by the peer. Chain is
 // presentation order, not a verified trust chain. No CA trust is implied.
 type CertificateDetails struct {
+	TLSVersion         string                  `json:"tls_version,omitempty"`
+	KeyExchangeGroup   string                  `json:"tls_key_exchange_group,omitempty"`
 	Subject            string                  `json:"subject"`
 	CommonName         string                  `json:"common_name,omitempty"`
 	Issuer             string                  `json:"issuer"`
@@ -57,6 +59,12 @@ func DescribeCertificate(cs tls.ConnectionState, hostname string) *CertificateDe
 	d := &CertificateDetails{Subject: c.Subject.String(), CommonName: c.Subject.CommonName, Issuer: c.Issuer.String(), IssuerCommonName: c.Issuer.CommonName, DNSNames: append([]string(nil), c.DNSNames...), NotBefore: c.NotBefore, NotAfter: c.NotAfter, SHA256Fingerprint: certificateFingerprint(c), PublicKeyAlgorithm: c.PublicKeyAlgorithm.String(), SignatureAlgorithm: c.SignatureAlgorithm.String(), IsCA: c.IsCA, ExpectedIdentity: hostname}
 	if c.SerialNumber != nil {
 		d.SerialNumber = c.SerialNumber.String()
+	}
+	if cs.Version != 0 {
+		d.TLSVersion = tls.VersionName(cs.Version)
+	}
+	if cs.CurveID != 0 {
+		d.KeyExchangeGroup = cs.CurveID.String()
 	}
 	for _, ip := range c.IPAddresses {
 		d.IPAddresses = append(d.IPAddresses, ip.String())
@@ -155,6 +163,9 @@ func CertificateDisplayText(s string) string {
 func WriteCertificateSummary(w io.Writer, host, fingerprint, previous string, d *CertificateDetails, a *CertificateAssessment) {
 	fmt.Fprintf(w, "Server: %s\n", CertificateDisplayText(host))
 	if d != nil {
+		if d.KeyExchangeGroup != "" {
+			fmt.Fprintf(w, "TLS key exchange: %s (%s)\n", CertificateDisplayText(d.KeyExchangeGroup), CertificateDisplayText(d.TLSVersion))
+		}
 		fmt.Fprintf(w, "Subject: %s\nIssuer: %s\nValid from: %s\nValid until: %s\n", CertificateDisplayText(d.Subject), CertificateDisplayText(d.Issuer), d.NotBefore.UTC().Format(time.RFC3339), d.NotAfter.UTC().Format(time.RFC3339))
 	}
 	if previous != "" {

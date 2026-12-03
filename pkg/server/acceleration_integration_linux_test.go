@@ -53,6 +53,7 @@ func TestKernelAcceleration_HybridPeerIsolation(t *testing.T) {
 	s.Config.Listen.WireGuard = "127.0.0.1:0"
 	s.Config.Transport.Adaptive = true
 	s.Config.TLS.Ephemeral = true
+	s.Config.Security.PostQuantum.Mode = "required"
 	s.Config.Acceleration.AllowAuto = true
 	manager, err := NewTLSManager(s.Config)
 	if err != nil {
@@ -84,7 +85,7 @@ func TestKernelAcceleration_HybridPeerIsolation(t *testing.T) {
 	}
 	for _, adaptive := range []bool{false, true} {
 		connected, err := client.ConnectWithOptions(h.URL, identity, protocol.ClientInfo{}, client.Options{
-			CAFile: ca, AdaptiveCarrier: adaptive, UseWebSocket: !adaptive, NoWebUI: true,
+			CAFile: ca, PostQuantumMode: "required", KnownServersFile: filepath.Join(t.TempDir(), "known"), AdaptiveCarrier: adaptive, UseWebSocket: !adaptive, NoWebUI: true,
 			NoSystemProxy: true, NoBrowser: true, IPVersion: "4",
 			StatusFile: filepath.Join(t.TempDir(), "status.json"),
 		})
@@ -109,6 +110,9 @@ func TestKernelAcceleration_HybridPeerIsolation(t *testing.T) {
 		var reply [6]byte
 		if _, err := io.ReadFull(conn, reply[:]); err != nil || string(reply[:]) != "hybrid" {
 			t.Fatalf("adaptive=%t: got %q, %v", adaptive, reply, err)
+		}
+		if state := connected.State().Security; state.WireGuardState != "hybrid-pq" {
+			t.Fatalf("adaptive=%t: managed handshake state %q", adaptive, state.WireGuardState)
 		}
 		denied, err := connected.Stack.DialContext(ctx, "tcp", "100.73.0.1:18081")
 		if err == nil {
@@ -261,11 +265,12 @@ func TestKernelAcceleration_IsolationAndLifecycle(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer client.Close()
+			psk := wgnet.GeneratePresharedKey()
 			hostBits := netip.MustParseAddr(network.peerIP).BitLen()
-			if err := k.AddPeer(wgnet.Endpoint{PublicKey: client.PublicKey(), Address: fmt.Sprintf("%s/%d", network.peerIP, hostBits)}); err != nil {
+			if err := k.AddPeer(wgnet.Endpoint{PresharedKey: psk, PublicKey: client.PublicKey(), Address: fmt.Sprintf("%s/%d", network.peerIP, hostBits)}); err != nil {
 				t.Fatal(err)
 			}
-			if err := client.AddPeer(wgnet.Endpoint{PublicKey: k.PublicKey(), Address: fmt.Sprintf("%s@127.0.0.1:%d", network.cidr, k.bridge.boundPort)}); err != nil {
+			if err := client.AddPeer(wgnet.Endpoint{PresharedKey: psk, PublicKey: k.PublicKey(), Address: fmt.Sprintf("%s@127.0.0.1:%d", network.cidr, k.bridge.boundPort)}); err != nil {
 				t.Fatal(err)
 			}
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)

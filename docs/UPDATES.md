@@ -191,3 +191,35 @@ OS on a disposable installation with a provisioned test release:
 
 Native CI configuration and cross-compilation do not establish this manual
 quit/install/next-launch acceptance on each desktop OS, nor a live signed release.
+
+## Hybrid manifest verification
+
+Release builds can embed a second public trust anchor with
+`NTWIRE_UPDATE_PQ_PUBLIC_KEY`. These clients require both the existing
+Ed25519 signature and the ML-DSA-65 companion file
+`update-manifest.mldsa65-v1.sig` at download and installation.
+The companion includes its version, algorithm and SHA-256 public key identifier.
+Both algorithms sign the distributed manifest bytes. ML-DSA uses the
+`ntwire-client-update-manifest-v1` signature context.
+
+Generate a production key on a protected signing machine with
+`go run ./scripts/update-manifest -generate-pq-key /secure/path/mldsa.seed`.
+The command prints the public key and creates a private seed file once.
+Back up the seed securely. Provision its contents as the protected
+`NTWIRE_UPDATE_PQ_SIGNING_KEY` secret and the printed public key as
+`NTWIRE_UPDATE_PQ_PUBLIC_KEY` for builds, signing and promotion.
+Distribute the initial hybrid verifier through an independently trusted channel.
+Clients built without a PQ anchor retain Ed25519 verification.
+To rotate keys with the current single-anchor format, distribute a newly
+anchored verifier through that trusted channel. The release tag must include
+the new signing and build logic before enabling these settings.
+
+The installation helper records the hybrid anchor and accepted minimum version
+next to the binary (or macOS application bundle) in `.update-policy` before
+replacement. An interrupted install can retry that signed version. Updaters
+with this policy support consult it on discovery, download and install.
+Protect the installation directory. Older, separately installed binaries
+predating this feature cannot enforce the file. For an authorized anchor
+rotation, distribute the replacement verifier and the matching policy file
+together through an independently authenticated administrative channel,
+preserving the release-version floor.

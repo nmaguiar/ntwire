@@ -212,3 +212,5 @@ in addition to server URL and provider name. A changed binding or an older cache
 entry without binding metadata requires a fresh login; existing credentials are
 never silently assigned to newly advertised metadata. Native keychain storage and
 file fallback use the same binding checks.
+
+Managed sessions bind the verified issuer and subject to the WireGuard key exchange. The identity provider retains its configured signature and bearer-token semantics. [OIDC and origin trust](POST-QUANTUM-SECURITY.md#where-the-secret-originates)

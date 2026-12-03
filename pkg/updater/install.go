@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/nmaguiar/ntwire/pkg/buildinfo"
 	"io"
 	"os"
 	"os/exec"
@@ -19,6 +18,8 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/nmaguiar/ntwire/pkg/buildinfo"
 )
 
 // Target resolves the complete bundle on macOS and refuses managed installations.
@@ -229,7 +230,7 @@ type Job struct {
 
 // VerifyArchive checks cached/staged evidence without trusting persisted fields.
 func (c *Client) VerifyArchive(r *Release, file string) error {
-	m, e := Verify(r.Raw, r.Signature, c.Key)
+	m, e := c.verifyRunningPolicy(r)
 	if e != nil {
 		return e
 	}
@@ -258,7 +259,7 @@ func (c *Client) Install(j Job) error {
 	if e := CanInstall(j.Current); e != nil {
 		return e
 	}
-	m, e := Verify(j.Release.Raw, j.Release.Signature, c.Key)
+	m, e := c.VerifyRelease(&j.Release)
 	if e != nil {
 		return e
 	}
@@ -291,6 +292,16 @@ func (c *Client) Install(j Job) error {
 		return fmt.Errorf("installation locked (%s); if no updater is running, remove this directory: %w", lock, e)
 	}
 	defer os.Remove(lock)
+	verifier, floor, e := c.withUpdateFloor(j.Target)
+	if e != nil {
+		return e
+	}
+	if _, e = verifier.VerifyRelease(&j.Release); e != nil {
+		return e
+	}
+	if e = floor.allow(m.Version); e != nil {
+		return e
+	}
 	h, n, e := hashFile(j.Archive)
 	if e != nil {
 		return e
@@ -337,6 +348,11 @@ func (c *Client) Install(j Job) error {
 		return fmt.Errorf("previous installation already exists at %s; move or remove it before updating", previous)
 	} else if !errors.Is(e, os.ErrNotExist) {
 		return e
+	}
+	if verifier.PQKey != "" {
+		if e := storeUpdateFloor(j.Target, dir, updateFloor{Key: verifier.PQKey, Version: m.Version}); e != nil {
+			return e
+		}
 	}
 	return replace(j.Target, staged, previous, os.Rename)
 }
@@ -474,7 +490,7 @@ func RunHelper(job string) error {
 	if j.Current != buildinfo.String() {
 		return errors.New("helper version does not match installation request")
 	}
-	if _, e = Verify(j.Release.Raw, j.Release.Signature, NewClient().Key); e != nil {
+	if _, e = NewClient().VerifyRelease(&j.Release); e != nil {
 		return e
 	}
 	if e = os.WriteFile(job+".ready", []byte("ready"), 0600); e != nil {

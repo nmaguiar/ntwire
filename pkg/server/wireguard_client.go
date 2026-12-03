@@ -22,6 +22,7 @@ type WireGuardClientOptions struct {
 
 // WireGuardClientConfig represents the computed fields for an official WireGuard client configuration.
 type WireGuardClientConfig struct {
+	presharedKey          *wgnet.PresharedKey
 	PeerName              string
 	ClientPrivateKey      string
 	ClientPublicKey       string
@@ -40,16 +41,20 @@ func (c *WireGuardClientConfig) Conf() string {
 	if c.DNS != "" {
 		dnsLine = fmt.Sprintf("DNS = %s\n", c.DNS)
 	}
+	pskLine := ""
+	if c.presharedKey != nil {
+		pskLine = "PresharedKey = " + c.presharedKey.ProvisioningText() + "\n"
+	}
 	return fmt.Sprintf(`[Interface]
 PrivateKey = %s
 Address = %s
 %s
 [Peer]
 PublicKey = %s
-Endpoint = %s
+%sEndpoint = %s
 AllowedIPs = %s
 PersistentKeepalive = %d
-`, c.ClientPrivateKey, c.ClientAddress, dnsLine, c.ServerPublicKey, c.Endpoint, c.AllowedIPs, c.PersistentKeepalive)
+`, c.ClientPrivateKey, c.ClientAddress, dnsLine, c.ServerPublicKey, pskLine, c.Endpoint, c.AllowedIPs, c.PersistentKeepalive)
 }
 
 // QRCodeText returns an ASCII/Unicode text representation of the QR code
@@ -76,6 +81,20 @@ func GenerateWireGuardClientConfig(c Config, opts WireGuardClientOptions) (*Wire
 	if err != nil {
 		return nil, err
 	}
+	var psk *wgnet.PresharedKey
+	for _, peer := range c.NativeWireGuard.Peers {
+		if peer.Name != peerName {
+			continue
+		}
+		psk, err = peer.psk()
+		if err != nil {
+			return nil, err
+		}
+		if psk != nil && (isSample || clientPub != peer.PublicKey || !psk.Valid()) {
+			return nil, fmt.Errorf("provisioning a keyed peer requires its matching private key and the actual server public key")
+		}
+		break
+	}
 	endpoint := deriveEndpoint(c, opts.Endpoint)
 	allowedIPs := c.Network.TunnelCIDR
 	if allowedIPs == "" {
@@ -88,7 +107,7 @@ func GenerateWireGuardClientConfig(c Config, opts WireGuardClientOptions) (*Wire
 		}
 	}
 	return &WireGuardClientConfig{
-		PeerName:              peerName,
+		PeerName: peerName, presharedKey: psk,
 		ClientPrivateKey:      clientPriv,
 		ClientPublicKey:       clientPub,
 		ClientAddress:         clientAddr,
@@ -149,6 +168,9 @@ func deriveEndpoint(c Config, override string) string {
 
 func deriveServerPublicKey(c Config, override string) (pubKey string, isSample bool, err error) {
 	if override != "" {
+		if err := wgnet.ValidatePublicKey(override); err != nil {
+			return "", false, fmt.Errorf("invalid server public key: %w", err)
+		}
 		return override, false, nil
 	}
 	if c.Network.WireGuardPrivateKeyFile != "" {

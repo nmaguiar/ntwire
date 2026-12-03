@@ -12,6 +12,22 @@ import (
 )
 
 func certCmd(args []string) {
+	if len(args) > 0 && args[0] == "reset-pq" {
+		fs := flag.NewFlagSet("cert reset-pq", flag.ExitOnError)
+		known := fs.String("known-servers", "", "known_servers path used by this profile")
+		_ = fs.Parse(args[1:])
+		if fs.NArg() != 1 {
+			fmt.Fprintln(os.Stderr, "usage: ntwire cert reset-pq [--known-servers path] URL")
+			os.Exit(1)
+		}
+		archived, err := client.ArchiveManagedFloor(*known, fs.Arg(0))
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Println("Archived managed security policy at", archived)
+		return
+	}
 	code := runCertInspect(args, os.Stdout, os.Stderr)
 	if code != 0 {
 		os.Exit(code)

@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/nmaguiar/ntwire/internal/pqsession"
 	"github.com/nmaguiar/ntwire/pkg/protocol"
 	"github.com/nmaguiar/ntwire/pkg/wgnet"
 )
@@ -17,6 +18,9 @@ import (
 // SSH quotas use Identity (the key fingerprint); OIDC quotas use the verified
 // OIDCIssuer and OIDCSubject, while Identity remains the verified email.
 type Session struct {
+	cancelManagedFlows                        context.CancelFunc
+	companion                                 string
+	managed                                   *pqsession.Keys
 	ID, Token                                 string
 	peerLifetime                              string // changes on fresh authentication, survives renewal
 	Method                                    string // "ssh" or "oidc"
@@ -75,6 +79,9 @@ func token() string {
 // CreateParams describes a new session. Method-specific fields
 // (Fingerprint / Issuer+Groups) are left zero for the other method.
 type CreateParams struct {
+	companion                    string
+	managed                      *pqsession.Keys
+	sessionID                    string
 	Method                       string
 	Identity                     string
 	Fingerprint                  string
@@ -99,12 +106,18 @@ func (s *Sessions) Create(p CreateParams) Session {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	v := Session{
-		ID: token(), Token: token(),
+	if p.sessionID == "" {
+		p.sessionID = token()
+	}
+	v := Session{companion: p.companion,
+		managed: p.managed, ID: p.sessionID, Token: token(),
 		Method: p.Method, Identity: p.Identity, Fingerprint: p.Fingerprint,
 		Issuer: p.Issuer, Groups: p.Groups, OIDCIssuer: p.OIDCIssuer, OIDCSubject: p.OIDCSubject,
 		WireGuardPublicKey: p.WireGuardPublicKey, TunnelIP: p.TunnelIP,
 		Tunnels: p.Tunnels, LatencyMillis: p.LatencyMillis, Reconnections: p.Reconnections, Multipath: p.Multipath, PathMTU: p.PathMTU, Promote: p.Promote, Adaptive: p.Adaptive, flowLifetime: p.FlowLifetime, ClientInfo: p.ClientInfo, Expires: time.Now().Add(p.TTL),
+	}
+	if v.managed != nil && v.Adaptive == nil {
+		v.flowLifetime, v.cancelManagedFlows = context.WithCancel(context.Background())
 	}
 	v.peerLifetime = v.ID
 	s.storeLocked(v)
@@ -127,9 +140,15 @@ func (s *Sessions) renew(oldToken string, tunnels []protocol.Tunnel, ttl time.Du
 		info.AuthGeneration++
 		v.Adaptive = &info
 	}
-	if resetFlows != nil && !slices.Equal(v.Tunnels, tunnels) {
-		v.children = slices.Clone(v.children)
-		resetFlows(&v)
+	if !slices.Equal(v.Tunnels, tunnels) {
+		if v.cancelManagedFlows != nil {
+			v.cancelManagedFlows()
+			v.flowLifetime, v.cancelManagedFlows = context.WithCancel(context.Background())
+		}
+		if resetFlows != nil {
+			v.children = slices.Clone(v.children)
+			resetFlows(&v)
+		}
 	}
 	v.Tunnels, v.Expires = tunnels, time.Now().Add(ttl)
 	v.LatencyMillis, v.Reconnections, v.ClientInfo = info.LatencyMillis, info.Reconnections, info

@@ -4,6 +4,8 @@ metadata: {name: ntwire-config}
 data:
   ntwire.yaml: |
     listen: {https: ":8443", wireguard: ":51820"}
+    # For upgraded images that require a managed WireGuard PSK:
+    # security: {post_quantum: {mode: required}}
     auth:
       authorized_keys_dir: /etc/ntwire/keys
       session_ttl: 15m

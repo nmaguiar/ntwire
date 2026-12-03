@@ -19,6 +19,7 @@ import (
 
 	"github.com/nmaguiar/ntwire/internal/localproxy"
 	"github.com/nmaguiar/ntwire/internal/privatepath"
+	"github.com/nmaguiar/ntwire/internal/tlspolicy"
 	"github.com/nmaguiar/ntwire/pkg/egressrouter"
 )
 
@@ -52,7 +53,7 @@ func (info record) dial(ctx context.Context) (net.Conn, error) {
 	}
 	roots := x509.NewCertPool()
 	roots.AddCert(cert)
-	cfg := &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS13,
+	cfg := &tls.Config{RootCAs: roots, CurvePreferences: tlspolicy.Groups(), MinVersion: tls.VersionTLS13,
 		VerifyConnection: func(state tls.ConnectionState) error {
 			if len(state.PeerCertificates) == 0 || !bytes.Equal(state.PeerCertificates[0].Raw, info.Certificate) {
 				return errors.New("egress attachment identity changed")

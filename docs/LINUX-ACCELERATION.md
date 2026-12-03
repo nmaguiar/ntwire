@@ -161,3 +161,5 @@ done
 ```
 
 The case gate uses paired 95% bootstrap intervals for bulk goodput, interactive p95 and host CPU. Each p95 sample needs at least 30 measured responses. Busy CPU ticks include system, IRQ and softirq work. The runner subtracts the per-run idle rate and normalizes by delivered bidirectional bytes. A noisy idle subtraction, too few latency samples, unequal measurement stop reasons or an incomplete pair can make results inconclusive. Reproduce the full transport, native-client, hardware and deployment matrix before qualifying a release. The workflow smoke uses a single pair to check measurement and transport wiring.
+
+Kernel peers receive managed and static preshared keys through wgctrl. Inspect backend selection independently of the negotiated WireGuard protection. [Security qualification](POST-QUANTUM-QUALIFICATION.md)

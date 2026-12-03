@@ -42,6 +42,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
+          NTWIRE_UPDATE_PQ_PUBLIC_KEY: ${{ vars.NTWIRE_UPDATE_PQ_PUBLIC_KEY }}
           NTWIRE_UPDATE_PUBLIC_KEY: ${{ vars.NTWIRE_UPDATE_PUBLIC_KEY }}
         run: |
           tag="$RELEASE_TAG"
@@ -91,6 +92,7 @@ jobs:
           args: release --clean --skip=publish
         env:
           GORELEASER_CURRENT_TAG: ${{ needs.test.outputs.tag }}
+          NTWIRE_UPDATE_PQ_PUBLIC_KEY: ${{ vars.NTWIRE_UPDATE_PQ_PUBLIC_KEY }}
           NTWIRE_UPDATE_PUBLIC_KEY: ${{ vars.NTWIRE_UPDATE_PUBLIC_KEY }}
       - name: Upload binaries to the tag's GitHub release
         env:
@@ -133,10 +135,11 @@ jobs:
       - name: Build
         env:
           GOARCH: ${{ matrix.arch }}
+          NTWIRE_UPDATE_PQ_PUBLIC_KEY: ${{ vars.NTWIRE_UPDATE_PQ_PUBLIC_KEY }}
           NTWIRE_UPDATE_PUBLIC_KEY: ${{ vars.NTWIRE_UPDATE_PUBLIC_KEY }}
         run: |
           mkdir -p dist
-          go build -ldflags "-s -w -X github.com/nmaguiar/ntwire/pkg/buildinfo.Version=${RELEASE_TAG#v} -X github.com/nmaguiar/ntwire/pkg/updater.PublicKey=${NTWIRE_UPDATE_PUBLIC_KEY}" \
+          go build -ldflags "-s -w -X github.com/nmaguiar/ntwire/pkg/buildinfo.Version=${RELEASE_TAG#v} -X github.com/nmaguiar/ntwire/pkg/updater.PublicKey=${NTWIRE_UPDATE_PUBLIC_KEY} -X github.com/nmaguiar/ntwire/pkg/updater.PQPublicKey=${NTWIRE_UPDATE_PQ_PUBLIC_KEY}" \
             -o dist/ntwire-gui ./cmd/ntwire-gui
       - name: Assemble .app bundle
         run: |
@@ -170,16 +173,23 @@ jobs:
       - name: Finalize signed client update manifest
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NTWIRE_UPDATE_PQ_SIGNING_KEY: ${{ secrets.NTWIRE_UPDATE_PQ_SIGNING_KEY }}
           NTWIRE_UPDATE_SIGNING_KEY: ${{ secrets.NTWIRE_UPDATE_SIGNING_KEY }}
+          NTWIRE_UPDATE_PQ_PUBLIC_KEY: ${{ vars.NTWIRE_UPDATE_PQ_PUBLIC_KEY }}
           NTWIRE_UPDATE_PUBLIC_KEY: ${{ vars.NTWIRE_UPDATE_PUBLIC_KEY }}
         run: |
           if [ -z "$NTWIRE_UPDATE_SIGNING_KEY" ] || [ -z "$NTWIRE_UPDATE_PUBLIC_KEY" ]; then
+            if [[ -n "$NTWIRE_UPDATE_PQ_PUBLIC_KEY$NTWIRE_UPDATE_PQ_SIGNING_KEY" ]]; then exit 1; fi
             echo "::notice::Update signing is not provisioned; this release is unavailable to self-updaters."
             exit 0
           fi
           mkdir -p update-assets
           gh release download "$RELEASE_TAG" --pattern 'ntwire_*.tar.gz' --pattern 'ntwire_*.zip' --pattern 'ntwire-gui_*.tar.gz' --pattern 'ntwire-gui_*.zip' --dir update-assets
           go run ./scripts/update-manifest -version "${RELEASE_TAG#v}" -dir update-assets
+          go run ./scripts/update-manifest -verify -version "${RELEASE_TAG#v}" -dir update-assets
+          if [[ -n "$NTWIRE_UPDATE_PQ_PUBLIC_KEY" ]]; then
+            gh release upload "$RELEASE_TAG" update-assets/update-manifest.mldsa65-v1.sig --clobber
+          fi
           # Upload the signature last. No updater accepts a missing/mismatched pair.
           gh release upload "$RELEASE_TAG" update-assets/update-manifest.json --clobber
           gh release upload "$RELEASE_TAG" update-assets/update-manifest.sig --clobber

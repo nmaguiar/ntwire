@@ -466,36 +466,71 @@ func (s *Server) installNativePeers() error {
 		return nil
 	}
 	for _, peer := range s.Config.NativeWireGuard.Peers {
-		ip, _ := netip.ParseAddr(peer.TunnelIP)
-		mask := "/32"
-		if ip.Is6() {
-			mask = "/128"
-		}
-		if err := s.data.stack.AddPeer(wgnet.Endpoint{PublicKey: peer.PublicKey, Address: ip.String() + mask}); err != nil {
-			return fmt.Errorf("install native WireGuard peer %q: %w", peer.Name, err)
+		if err := s.installNativePeer(peer); err != nil {
+			return err
 		}
 	}
 	return nil
 }
 
-func (s *Server) reconcileNativePeers(old, next []NativeWireGuardPeer) {
+func (s *Server) installNativePeer(peer NativeWireGuardPeer) error {
+	ip, err := netip.ParseAddr(peer.TunnelIP)
+	if err != nil {
+		return err
+	}
+	key, err := peer.psk()
+	if err != nil {
+		return err
+	}
+	if s.Config.Security.PostQuantum.Mode == "required" && (!s.Config.Security.PostQuantum.AllowNativeStatic || !key.Valid()) {
+		return fmt.Errorf("native peer requires an explicitly permitted static PSK")
+	}
+	if err = s.data.stack.AddPeer(wgnet.Endpoint{PublicKey: peer.PublicKey, Address: netip.PrefixFrom(ip, ip.BitLen()).String(), PresharedKey: key}); err != nil {
+		return fmt.Errorf("install native WireGuard peer %q: %w", peer.Name, err)
+	}
+	return nil
+}
+
+func (s *Server) reconcileNativePeers(old, next []NativeWireGuardPeer) error {
 	if s.data == nil {
-		return
+		return nil
+	}
+	wanted := make(map[string]NativeWireGuardPeer, len(next))
+	for _, peer := range next {
+		wanted[peer.PublicKey] = peer
 	}
 	for _, peer := range old {
-		_ = s.data.stack.RemovePeer(peer.PublicKey)
+		if candidate, ok := wanted[peer.PublicKey]; ok && candidate.TunnelIP == peer.TunnelIP {
+			oldKey, err := peer.psk()
+			if err != nil {
+				return err
+			}
+			newKey, err := candidate.psk()
+			if err != nil {
+				return err
+			}
+			if oldKey.Equal(newKey) {
+				// Changes to a grant, name or secret-file path alone do not
+				// require tearing down the native WireGuard association.
+				delete(wanted, peer.PublicKey)
+				continue
+			}
+		}
+		// Removing the peer also retires keypairs made with the old PSK.
+		if err := s.data.stack.RemovePeer(peer.PublicKey); err != nil {
+			return fmt.Errorf("remove native WireGuard peer %q: %w", peer.Name, err)
+		}
 	}
 	for _, peer := range next {
-		ip, _ := netip.ParseAddr(peer.TunnelIP)
-		mask := "/32"
-		if ip.Is6() {
-			mask = "/128"
-		}
-		if err := s.data.stack.AddPeer(wgnet.Endpoint{PublicKey: peer.PublicKey, Address: ip.String() + mask}); err != nil {
-			s.log.Warn("native WireGuard peer reload failed", "peer", peer.Name, "error", err)
+		if _, changed := wanted[peer.PublicKey]; changed {
+			if err := s.installNativePeer(peer); err != nil {
+				return err
+			}
 		}
 	}
+	return nil
 }
+
 func portOf(address string) (int, error) {
 	_, p, e := net.SplitHostPort(address)
 	if e != nil {
@@ -1154,10 +1189,10 @@ func (s *Server) addPeer(key, ip string) error {
 	if s.data == nil {
 		return nil
 	}
-	return addDataPlanePeer(s.data, key, ip, "")
+	return addDataPlanePeer(s.data, key, ip, "", nil)
 }
 
-func addDataPlanePeer(d *dataPlane, key, ip, endpoint string) error {
+func addDataPlanePeer(d *dataPlane, key, ip, endpoint string, psk *wgnet.PresharedKey) error {
 	addr, err := netip.ParseAddr(ip)
 	if err != nil {
 		return err
@@ -1170,9 +1205,13 @@ func addDataPlanePeer(d *dataPlane, key, ip, endpoint string) error {
 	if endpoint != "" {
 		address += "@" + endpoint
 	}
-	return d.stack.AddPeer(wgnet.Endpoint{PublicKey: key, Address: address})
+	return d.stack.AddPeer(wgnet.Endpoint{PublicKey: key, Address: address, PresharedKey: psk})
 }
-func (s *Server) dropSession(v Session) {
+func (s *Server) dropSession(v Session) bool {
+	retired := true
+	if v.cancelManagedFlows != nil {
+		v.cancelManagedFlows()
+	}
 	// Cancel and serialize relay allocations before removing their endpoints.
 	if u := s.udpr.Load(); u != nil && v.WireGuardPublicKey != "" {
 		u.release(v.WireGuardPublicKey)
@@ -1186,10 +1225,16 @@ func (s *Server) dropSession(v Session) {
 		if s.adaptive != nil {
 			s.adaptive.remove(v)
 		}
-		return
+		return true
 	}
 	if s.data != nil && v.WireGuardPublicKey != "" {
-		_ = s.data.stack.RemovePeer(v.WireGuardPublicKey)
+		if err := s.data.stack.RemovePeer(v.WireGuardPublicKey); err != nil {
+			// A stale AllowedIP must never be reassigned to another principal.
+			// Fence the device as in native peer reconciliation.
+			closeErr := s.data.stack.Close()
+			s.log.Error("peer removal failed; data plane requires restart", "error", err, "close_error", closeErr)
+			retired = false
+		}
 	}
 	if s.data != nil && s.data.multipath != nil && v.WireGuardPublicKey != "" {
 		s.data.multipath.RemovePeer(v.WireGuardPublicKey)
@@ -1197,6 +1242,7 @@ func (s *Server) dropSession(v Session) {
 	if s.data != nil && s.data.ws != nil && v.WireGuardPublicKey != "" {
 		s.data.ws.WebSocket.CloseSession(v.WireGuardPublicKey)
 	}
+	return retired
 }
 
 // reapLoop takes d explicitly (rather than reading s.data on each iteration)
