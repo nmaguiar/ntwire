@@ -1,8 +1,8 @@
 # binary-ntwire-gui-darwin-arm64 — darwin/arm64
 
-- Scanned: 2026-11-28 07:21 UTC
-- Source commit: `a33cd78fa682c1d788ae29ae18339532bf501822`
-- Artifact: `sha256:de9d10d561a2d80fe615d2ece5447ea013689ec765f50f084fa86265ccea7699`
+- Scanned: 2026-12-04 02:12 UTC
+- Source commit: `ffec469e1f8065828e247929b4a1dfab23166ff1`
+- Artifact: `sha256:c66ac11ffaaaf4fd364e1b7ca40b8bdc012db6987d9b029b6fcf9e5c262948b2`
 - Scanner: govulncheck (binary mode)
 
 CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 1
@@ -38,7 +38,7 @@ Go vulnerability reports do not assign severity here; findings are counted as un
     "modules": [
       {
         "path": "github.com/nmaguiar/ntwire",
-        "version": "v0.0.0-20261128041426-a33cd78fa682"
+        "version": "v0.0.0-20261203164408-ffec469e1f80"
       },
       {
         "path": "fyne.io/systray",
