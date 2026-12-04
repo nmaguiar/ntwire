@@ -973,6 +973,37 @@ func TestWebStatusReportsLiveConnectionTransport(t *testing.T) {
 	}
 }
 
+func TestStateReportsSelectedMultipathTransport(t *testing.T) {
+	tests := []struct {
+		name        string
+		primary     wstransport.PathKind
+		ladder      connectionTransport
+		udpEndpoint string
+		mode        TransportMode
+		description string
+	}{
+		{"direct after WSS bootstrap", wstransport.PathDirect, transportWSSFallback, "server.example:51820", TransportUDPDirect, "UDP direct"},
+		{"direct via reflector", wstransport.PathDirect, transportUDPRelayReflector, "", TransportUDPRelayReflector, "UDP direct"},
+		{"UDP relay", wstransport.PathUDPRelay, transportUDPRelayReflector, "", TransportUDPRelay, "UDP via relay"},
+		{"WSS with direct endpoint", wstransport.PathWSS, transportUDPDirect, "server.example:51820", TransportWebSocketFallback, "WSS"},
+		{"WSS with relay-only endpoint", wstransport.PathWSS, transportUDPRelay, "", TransportWebSocketRelay, "WSS"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			bind := wstransport.NewMultipathBind(nil, "test", false, wstransport.MultipathOptions{})
+			bind.Scheduler().Register(string(tt.primary), tt.primary)
+			bind.Scheduler().ActivateCarrier(string(tt.primary), time.Now())
+			c := &Connection{multipath: bind, Response: protocol.AuthResponse{UDP: tt.udpEndpoint}}
+			c.transport.Store(uint32(tt.ladder))
+
+			got := c.State().Transport
+			if got.Mode != tt.mode || got.Description != tt.description {
+				t.Fatalf("transport = %q / %q, want %q / %q", got.Mode, got.Description, tt.mode, tt.description)
+			}
+		})
+	}
+}
+
 // TestInstructionsMatchesWebInstructions is Instructions' equivalent of
 // TestStatusMatchesWebStatus.
 func TestInstructionsMatchesWebInstructions(t *testing.T) {

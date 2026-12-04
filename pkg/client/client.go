@@ -2946,6 +2946,16 @@ func (c *Connection) State() ConnectionState {
 		if primary != "" {
 			state.Transport.Description = multipathDescription(primary)
 		}
+		switch wstransport.PathKind(primary) {
+		case wstransport.PathDirect:
+			if transport != transportUDPRelayReflector {
+				state.Transport.Mode = TransportUDPDirect
+			}
+		case wstransport.PathUDPRelay:
+			state.Transport.Mode = TransportUDPRelay
+		case wstransport.PathWSS:
+			state.Transport.Mode = initialTransport(true, c.Response.UDP).mode()
+		}
 		state.Transport.Duplication = dup
 		state.Transport.Forced = c.multipath.Forced()
 		if state.Transport.Forced != "" && primary == state.Transport.Forced {
