@@ -170,7 +170,37 @@ this only when you accept the privacy model: ntwire-server can observe all DNS
 queries sent to it, and the configured upstream receives forwarded non-ntwire
 queries.
 
+### Diagnose DNS timeouts after an iPhone wakes
 
+Run `ntwire-server clients -config ntwire.yaml` on the server and record the
+iPhone peer's last handshake. On the iPhone, use a DNS lookup tool that lets
+you specify the resolver. Query `server.ntwire.` and a public name directly
+against the tunnel DNS address (usually `100.64.0.1`) while the tunnel is
+working. `server.ntwire.` returns the gateway address even for a peer with
+no service tunnels. Use your configured DNS suffix if it differs from `ntwire`.
+
+Keep the iPhone on the same network, lock it for five minutes, and repeat
+both queries immediately after wake. Before toggling the tunnel, save the
+iPhone WireGuard log and check the server's last handshake again. Repeat
+with the screen awake for comparison.
+
+For a relayed tunnel, capture UDP on the tenant's native WireGuard port at
+the relay and on `listen.wireguard` at the server. On a Linux host, use
+`tcpdump -ni any 'udp port <port>'` with the appropriate port on each host.
+Start the captures before locking and keep them running through the failed
+lookup and reconnect. If the packets stop at the relay, compare arrivals and
+departures on its client and server legs. If the handshake succeeds and
+both lookups time out, check the tunnel DNS listener and the return traffic.
+If the local name resolves and the public name fails, check the forwarding
+configuration and upstream. DNS response codes such as `REFUSED` or
+`SERVFAIL` show that the resolver is reachable.
+
+To exercise the DNS-only relay path across route and key expiry with local
+test clients, run:
+
+```sh
+NTWIRE_TEST_NATIVE_WG_IDLE=1 go test ./pkg/server -run '^TestNativeWireGuardRelayDNSOnly$' -count=1 -v
+```
 
 ## Provision a peer with a preshared key
 
