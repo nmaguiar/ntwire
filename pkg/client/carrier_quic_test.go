@@ -263,14 +263,14 @@ func TestAdaptiveCarrier_AutoQualifiesStandbyWithoutAnIdleSwitch(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(c.Close)
-	waitQUICStandby(t, c)
+	waitQUICStandby(t, c, nil)
 	tcpRoundTrip(t, c.LocalAddresses[0])
 	if info := c.TransportInfo(); info.Active != protocol.CarrierWSS || info.PathEpoch != 1 {
 		t.Fatalf("short traffic burst triggered a performance trial: %+v", info)
 	}
 }
 
-func waitQUICStandby(t *testing.T, c *Connection) {
+func waitQUICStandby(t *testing.T, c *Connection, sendTraffic func()) {
 	t.Helper()
 	deadline := time.Now().Add(20 * time.Second)
 	for {
@@ -284,9 +284,12 @@ func waitQUICStandby(t *testing.T, c *Connection) {
 			return
 		}
 		if time.Now().After(deadline) {
-			t.Fatal("QUIC standby did not qualify")
+			t.Fatalf("QUIC standby did not qualify: active=%q epoch=%d qualified=%v", info.Active, info.PathEpoch, info.QualifiedPaths)
 		}
-		time.Sleep(25 * time.Millisecond)
+		if sendTraffic != nil {
+			sendTraffic()
+		}
+		time.Sleep(100 * time.Millisecond)
 	}
 }
 
@@ -318,18 +321,24 @@ func testWSSRecoveryThroughQUIC(t *testing.T, failControl bool) {
 			}
 			next.ServeHTTP(w, r)
 		})
-	}, func(options *Options) { options.AdaptiveQUICDiagnostic = false })
+	}, func(options *Options) {
+		options.AdaptiveQUICDiagnostic = false
+		options.quicRetryInterval = time.Second
+		options.Logger = slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	})
 	c, err := connect(false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(c.Close)
-	waitQUICStandby(t, c)
+	echo := newQUICTCPEcho(t, c)
+	// An idle lane skips standby retries. Use the same TCP flow to create
+	// demand during setup and to check recovery after WebSocket loss.
+	waitQUICStandby(t, c, func() { echo(strings.Repeat("standby setup traffic", 5)) })
 	select {
 	case <-time.After(5 * time.Second):
 		t.Fatal("WebSocket was not upgraded")
 	case peer := <-upgraded:
-		echo := newQUICTCPEcho(t, c)
 		echo("before WSS failure")
 		before, _, err := c.Stack.LastHandshake(c.Response.ServerPublicKey)
 		if err != nil || before.IsZero() {
