@@ -1,8 +1,8 @@
 # binary-ntwire-relay-darwin-arm64 — darwin/arm64
 
-- Scanned: 2026-12-04 13:15 UTC
-- Source commit: `057060390d5c9208bafd98a94153e5c6713783af`
-- Artifact: `sha256:e069958d25d017a17d8d67aa2155b3d7d49fceae7c8310df73cd3f9eea1d34be`
+- Scanned: 2026-12-05 02:47 UTC
+- Source commit: `1e730a484218970c1d4ad4722797d235ef5bf60e`
+- Artifact: `sha256:5c0cc65767d6de2a2d94cade682bdfb2754f690ce14807e6fd73e028e4238741`
 - Scanner: govulncheck (binary mode)
 
 CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 1
@@ -22,7 +22,7 @@ Go vulnerability reports do not assign severity here; findings are counted as un
     "scanner_name": "govulncheck",
     "scanner_version": "v1.10.0",
     "db": "https://vuln.go.dev",
-    "db_last_modified": "2026-11-24T15:56:00Z",
+    "db_last_modified": "2026-12-04T21:12:45Z",
     "scan_level": "symbol",
     "scan_mode": "binary"
   }
@@ -38,7 +38,7 @@ Go vulnerability reports do not assign severity here; findings are counted as un
     "modules": [
       {
         "path": "github.com/nmaguiar/ntwire",
-        "version": "v0.0.0-20261204124518-057060390d5c"
+        "version": "v0.0.0-20261204131657-1e730a484218"
       },
       {
         "path": "github.com/coder/websocket",
