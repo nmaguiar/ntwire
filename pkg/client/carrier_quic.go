@@ -195,6 +195,52 @@ func newAdaptiveQUIC(info *protocol.AdaptiveSession, base string, origin *url.UR
 	return &adaptiveQUICClient{remote: remote, origin: origin.Hostname()}
 }
 
+func (a *adaptiveCarrierClient) selectDiagnosticQUIC(ctx context.Context, pathSelect bool) error {
+	// Leave time for the benchmark's readiness echo after qualification.
+	ctx, cancel := context.WithTimeout(ctx, 22*time.Second)
+	defer cancel()
+	for {
+		err := a.qualifyQUIC(ctx, protocol.CarrierWSS)
+		if err == nil {
+			if _, err := a.ws.CarrierEndpoint("remote"); err != nil {
+				a.signalWSSLoss()
+			}
+			if !pathSelect {
+				return nil
+			}
+			return a.selectPrimary(ctx, protocol.CarrierQUIC)
+		}
+		if !retryDiagnosticQUIC(err) {
+			return err
+		}
+		timer := time.NewTimer(time.Second)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return errors.Join(ctx.Err(), err)
+		case <-timer.C:
+		}
+	}
+}
+
+func retryDiagnosticQUIC(err error) bool {
+	var control *carrierHTTPError
+	if errors.As(err, &control) {
+		switch control.status {
+		case http.StatusTooManyRequests, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+			return true
+		}
+		return false
+	}
+	var closed *quic.ApplicationError
+	if errors.As(err, &closed) && closed.Remote && closed.ErrorCode == 0 {
+		// The server may close a proof exchange after datagram loss.
+		// Qualification always requests a fresh authenticated ticket.
+		return true
+	}
+	return unavailableWebSocketUpgrade(0, err)
+}
+
 func (c *Connection) maintainAdaptiveQUIC(n *connectionNetwork, stop <-chan struct{}) {
 	a := n.adaptive
 	ctx, cancel := context.WithCancel(context.Background())
@@ -207,6 +253,15 @@ func (c *Connection) maintainAdaptiveQUIC(n *connectionNetwork, stop <-chan stru
 		}
 		cancel()
 	}()
+	info, _, _ := a.credentials()
+	if c.options.AdaptiveQUICDiagnostic {
+		if primary, _, _ := a.bind.LaneState(a.lane); primary == protocol.CarrierWSS {
+			if err := a.selectDiagnosticQUIC(ctx, info.PathSelect); err != nil {
+				c.log.Debug("adaptive QUIC diagnostic startup did not complete", "error", err)
+			}
+		}
+		return
+	}
 	probe := func() error {
 		if err := a.qualifyQUIC(ctx, protocol.CarrierWSS); err != nil {
 			c.log.Debug("adaptive QUIC qualification kept WebSocket", "error", err)
@@ -219,23 +274,11 @@ func (c *Connection) maintainAdaptiveQUIC(n *connectionNetwork, stop <-chan stru
 		}
 		return nil
 	}
-	info, _, _ := a.credentials()
 	var initialErr error
 	if primary, _, _ := a.bind.LaneState(a.lane); primary == protocol.CarrierWSS {
-		// An explicit diagnostic run measures QUIC from startup. Its
-		// bootstrap is not part of ordinary standby exploration.
-		if c.options.AdaptiveQUICDiagnostic {
-			initialErr = probe()
-		} else {
-			initialErr = a.qualifyStandby(time.Now(), probe)
-		}
-		if initialErr == nil && info.PathSelect && c.options.AdaptiveQUICDiagnostic {
-			if err := a.selectPrimary(ctx, protocol.CarrierQUIC); err != nil {
-				c.log.Debug("adaptive QUIC primary selection did not complete", "error", err)
-			}
-		}
+		initialErr = a.qualifyStandby(time.Now(), probe)
 	}
-	if !info.PathSelect || c.options.AdaptiveQUICDiagnostic || carrierControlDenied(initialErr) {
+	if !info.PathSelect || carrierControlDenied(initialErr) {
 		return
 	}
 	interval := 15 * time.Second

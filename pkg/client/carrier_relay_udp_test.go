@@ -94,7 +94,8 @@ func TestAdaptiveRelay_QualifiesAndPreservesTCPAcrossCarrierFailures(t *testing.
 	if err != nil || !known || before.IsZero() {
 		t.Fatalf("WireGuard handshake unavailable: %v", err)
 	}
-	deadline = time.Now().Add(9 * time.Second)
+	// The relay observer retries only while it sees forwarding demand.
+	deadline = time.Now().Add(2 * adaptiveUDPRetry)
 	for {
 		path := a.relay.current()
 		if path.id != "" && a.bind.HasQualifiedPath(a.lane, path.id) {
@@ -106,7 +107,8 @@ func TestAdaptiveRelay_QualifiesAndPreservesTCPAcrossCarrierFailures(t *testing.
 		if time.Now().After(deadline) {
 			t.Fatal("forwarding demand did not qualify a relay")
 		}
-		time.Sleep(20 * time.Millisecond)
+		echo("relay setup")
+		time.Sleep(100 * time.Millisecond)
 	}
 	blockWSS.Store(true)
 	wssLost := time.Now()
