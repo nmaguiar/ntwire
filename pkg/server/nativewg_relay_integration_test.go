@@ -24,8 +24,148 @@ import (
 	"github.com/nmaguiar/ntwire/pkg/wgnet"
 	"github.com/nmaguiar/ntwire/pkg/wstransport"
 	"golang.org/x/crypto/ssh"
+	"golang.org/x/net/dns/dnsmessage"
 	"golang.zx2c4.com/wireguard/conn"
 )
+
+func TestNativeWireGuardRelayDNSOnly(t *testing.T) {
+	identity, publicKey := genTestKey(t, t.TempDir(), "dns-only")
+	var relayCfg relay.Config
+	relayCfg.Domain = "relay.test"
+	relayCfg.Registrations = []relay.RegistrationConfig{{Name: "home", PublicKey: publicKey}}
+	relayCfg.Registrations[0].NativeWireGuard.Listen = "127.0.0.1:0"
+	relayCfg.Listen.Public = "127.0.0.1:0"
+	relayCfg.Listen.Agents = "127.0.0.1:0"
+	relayCfg.TLS.Ephemeral = true
+	r, err := relay.New(relayCfg, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = r.Close() })
+
+	var cfg Config
+	cfg.Network.TunnelCIDR = "100.64.0.0/24"
+	cfg.Network.DNS.Forwarding = DNSForwardingConfig{Enabled: true, Upstreams: []string{"192.0.2.53:53"}}
+	cfg.Listen.WireGuard = "127.0.0.1:0"
+	cfg.NativeWireGuard.Enabled = true
+	var stacks []*wgnet.Stack
+	for i, addr := range []string{"100.64.0.10", "100.64.0.11"} {
+		stack, err := wgnet.New(wgnet.Config{Addresses: []netip.Addr{netip.MustParseAddr(addr)}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = stack.Close() })
+		stacks = append(stacks, stack)
+		cfg.NativeWireGuard.Peers = append(cfg.NativeWireGuard.Peers, NativeWireGuardPeer{
+			Name: fmt.Sprintf("peer-%d", i), PublicKey: stack.PublicKey(), TunnelIP: addr,
+		})
+	}
+	s := New(cfg, nil)
+	// Exercise the live DNS listener and authorization without an external DNS dependency.
+	s.dnsForward = func(raw []byte, _ []string) ([]byte, error) {
+		var msg dnsmessage.Message
+		if err := msg.Unpack(raw); err != nil {
+			return nil, err
+		}
+		msg.Response, msg.RecursionAvailable = true, true
+		msg.Answers = []dnsmessage.Resource{dnsARecord(msg.Questions[0].Name, netip.MustParseAddr("192.0.2.1"))}
+		return msg.Pack()
+	}
+	if err := startTransportFixture(s); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.Close)
+	agent, err := NewRelayAgent(RelayConfig{Enabled: true, URL: "wss://" + r.AgentsAddr().String(), Name: "home", IdentityFile: identity, Fingerprint: r.Fingerprint()}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = agent.Close() })
+	registered := make(chan string, 1)
+	agent.OnRegistration = func(resp protocol.RelayRegisterResponse) {
+		s.EnableNativeWireGuardRelay(resp.NativeWireGuardAddr, resp.NativeWireGuardToken)
+		select {
+		case registered <- resp.NativeWireGuardAddr:
+		default:
+		}
+	}
+	go agent.Run(t.Context())
+	select {
+	case endpoint := <-registered:
+		if endpoint == "" {
+			t.Fatal("registration did not advertise a native WireGuard endpoint")
+		}
+		for _, stack := range stacks {
+			if err := stack.AddPeer(wgnet.Endpoint{PublicKey: s.data.stack.PublicKey(), Address: "100.64.0.1/32@" + endpoint}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("server agent did not register with relay")
+	}
+
+	checkDNS := func(t *testing.T, id uint16, stack *wgnet.Stack) {
+		t.Helper()
+		for _, query := range []struct{ name, address string }{
+			{"server.ntwire.", "100.64.0.1"},
+			{"public.example.", "192.0.2.1"},
+		} {
+			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+			defer cancel()
+			c, err := stack.DialContext(ctx, "udp", "100.64.0.1:53")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer c.Close()
+			deadline, _ := ctx.Deadline()
+			if err := c.SetDeadline(deadline); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := c.Write(buildDNSQuery(id, query.name, dnsmessage.TypeA)); err != nil {
+				t.Fatalf("write DNS query for %s: %v", query.name, err)
+			}
+			var buf [512]byte
+			n, err := c.Read(buf[:])
+			if err != nil {
+				t.Fatalf("read DNS response for %s: %v", query.name, err)
+			}
+			msg := unpackDNSResponse(t, buf[:n])
+			if !msg.Response || msg.ID != id || msg.RCode != dnsmessage.RCodeSuccess || len(msg.Answers) != 1 {
+				t.Fatalf("DNS response for %s: %+v", query.name, msg)
+			}
+			if a, ok := msg.Answers[0].Body.(*dnsmessage.AResource); !ok || netip.AddrFrom4(a.A).String() != query.address {
+				t.Fatalf("DNS answer for %s = %v, want %s", query.name, msg.Answers[0].Body, query.address)
+			}
+		}
+	}
+	checkDNS(t, 1, stacks[0])
+	checkDNS(t, 2, stacks[1])
+	t.Run("AfterIdle", func(t *testing.T) {
+		if os.Getenv("NTWIRE_TEST_NATIVE_WG_IDLE") != "1" {
+			t.Skip("set NTWIRE_TEST_NATIVE_WG_IDLE=1 to run past relay route and WireGuard key expiry")
+		}
+		before, err := s.data.stack.LastHandshakes()
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Leave the clients silent, as when a sleeping device stops sending keepalives.
+		time.Sleep(3*time.Minute + 15*time.Second)
+		checkDNS(t, 3, stacks[0])
+		checkDNS(t, 4, stacks[1])
+		after, err := s.data.stack.LastHandshakes()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, stack := range stacks {
+			key := stack.PublicKey()
+			if !after[key].After(before[key]) || before[key].IsZero() {
+				t.Fatalf("peer did not complete a new handshake after idle: before=%v after=%v", before[key], after[key])
+			}
+		}
+	})
+}
 
 // TestNativeWireGuardRelayHostnameEndToEnd covers the path an ordinary
 // WireGuard client uses: a real relay registration advertises a hostname-bound
