@@ -13,21 +13,21 @@ if ! jq -e --arg tag "$tag" '.tag_name == $tag and .draft == false' <<< "$releas
   echo "Publish $tag as a prerelease before promoting it." >&2
   exit 1
 fi
+already_stable=false
 if jq -e '.prerelease == false' <<< "$release" >/dev/null; then
   latest=$(gh api "repos/$repository/releases/latest" --jq '.tag_name')
   if [[ "$latest" != "$tag" ]]; then
     echo "$tag is already stable and $latest is the current latest release." >&2
     exit 1
   fi
-  bash "$(dirname "$0")/verify-release-update.sh" "$tag"
-  echo "$tag is already the latest stable release. Continuing to Pages."
-  exit 0
-fi
-
-missing=$(bash "$(dirname "$0")/missing-release-assets.sh" "$tag" <<< "$release")
-if [[ -n "$missing" ]]; then
-  printf 'Missing or incomplete release assets for %s\n%s\n' "$tag" "$missing" >&2
-  exit 1
+  already_stable=true
+  echo "$tag is already the latest stable release. Reconciling image tags."
+else
+  missing=$(bash "$(dirname "$0")/missing-release-assets.sh" "$tag" <<< "$release")
+  if [[ -n "$missing" ]]; then
+    printf 'Missing or incomplete release assets for %s\n%s\n' "$tag" "$missing" >&2
+    exit 1
+  fi
 fi
 
 bash "$(dirname "$0")/verify-release-update.sh" "$tag"
@@ -52,9 +52,44 @@ for registry in docker.io/nmaguiar "ghcr.io/$owner"; do
     digests+=("$digest")
   done
 done
+alias_digest() {
+  local manifest
+  manifest=$(docker buildx imagetools inspect "$1:latest" --format '{{json .Manifest}}') || return 1
+  jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$"))' <<< "$manifest"
+}
+
+# A repair must not roll aliases back if another release became latest during preflight.
+if [[ "$already_stable" == true ]]; then
+  latest=$(gh api "repos/$repository/releases/latest" --jq '.tag_name')
+  if [[ "$latest" != "$tag" ]]; then
+    echo "$tag is no longer the latest stable release ($latest); not changing image tags." >&2
+    exit 1
+  fi
+fi
+
 for i in "${!images[@]}"; do
   image=${images[i]}
-  docker buildx imagetools create --tag "$image:latest" "$image@${digests[i]}"
+  digest=${digests[i]}
+  if current=$(alias_digest "$image" 2>/dev/null) && [[ "$current" == "$digest" ]]; then
+    echo "$image:latest already points to $digest."
+    continue
+  fi
+  docker buildx imagetools create --tag "$image:latest" "$image@$digest"
+  # Registries can briefly return the old alias immediately after a write.
+  verified=false
+  for attempt in 1 2 3; do
+    if current=$(alias_digest "$image" 2>/dev/null) && [[ "$current" == "$digest" ]]; then
+      verified=true
+      break
+    fi
+    if [[ "$attempt" != 3 ]]; then sleep 2; fi
+  done
+  if [[ "$verified" != true ]]; then
+    echo "$image:latest did not resolve to $digest after retagging." >&2
+    exit 1
+  fi
 done
 
-gh release edit "$tag" --repo "$repository" --prerelease=false --latest --verify-tag
+if [[ "$already_stable" == false ]]; then
+  gh release edit "$tag" --repo "$repository" --prerelease=false --latest --verify-tag
+fi

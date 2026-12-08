@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Prerelease tag to promote (for example, v1.2.3)'
+        description: 'Prerelease to promote or current stable release to reconcile (for example, v1.2.3)'
         required: true
         type: string
 

@@ -10,12 +10,20 @@ export NTWIRE_UPDATE_PUBLIC_KEY=configured
 export NTWIRE_UPDATE_PQ_PUBLIC_KEY=configured
 export CALL_LOG="$tmp/calls" RELEASE_FIXTURE="$tmp/release.json" LATEST=v1.2.3
 export IMAGE_DIGEST="sha256:$(printf '%064d' 1)"
+export OLD_DIGEST="sha256:$(printf '%064d' 2)"
+export LATEST_SELECTOR="$tmp/latest-selector"
 
 cat > "$tmp/gh" <<'EOF'
 #!/usr/bin/env bash
 case "$*" in
   "api repos/example/ntwire/releases/tags/v1.2.3") cat "$RELEASE_FIXTURE" ;;
-  "api repos/example/ntwire/releases/latest --jq .tag_name") echo "$LATEST" ;;
+  "api repos/example/ntwire/releases/latest --jq .tag_name")
+    if [[ -n "${LATEST_AFTER_PREFLIGHT:-}" && -f "$LATEST_SELECTOR" ]]; then
+      echo "$LATEST_AFTER_PREFLIGHT"
+    else
+      touch "$LATEST_SELECTOR"
+      echo "$LATEST"
+    fi ;;
   "release edit v1.2.3 --repo example/ntwire --prerelease=false --latest --verify-tag")
     echo "promote release" >> "$CALL_LOG" ;;
   "release download v1.2.3 --repo example/ntwire --dir "*)
@@ -35,7 +43,19 @@ case "$3" in
     if [[ "$4" == "${MISSING_IMAGE:-}" ]]; then
       exit 1
     fi
-    jq -n --arg digest "$IMAGE_DIGEST" '{
+    digest=$IMAGE_DIGEST
+    if [[ "$4" == *:latest ]]; then
+      if [[ "$4" == "${UNVERIFIABLE_ALIAS:-}" ]]; then
+        digest=$OLD_DIGEST
+      elif grep -Fxq "retag $4" "$CALL_LOG"; then
+        digest=$IMAGE_DIGEST
+      elif [[ "$4" == "${STALE_ALIAS:-}" || "${ALL_STALE:-}" == true ]]; then
+        digest=$OLD_DIGEST
+      elif [[ "${ALIASES_PRESENT:-}" != true ]]; then
+        exit 1
+      fi
+    fi
+    jq -n --arg digest "$digest" '{
       $digest, manifests: [
         {platform: {os: "linux", architecture: "amd64"}},
         {platform: {os: "linux", architecture: "arm64"}}
@@ -126,9 +146,40 @@ NTWIRE_UPDATE_PUBLIC_KEY= expect_failure
 NTWIRE_UPDATE_PQ_PUBLIC_KEY= expect_failure
 INVALID_SIGNATURE=true expect_failure
 
-# A retry can refresh Pages for the current stable release without writes.
+# Current stable reruns repair drift on both registries without release edits.
 : > "$CALL_LOG"
 jq '.prerelease = false' "$tmp/complete.json" > "$RELEASE_FIXTURE"
-promote
-test ! -s "$CALL_LOG"
+ALL_STALE=true ALIASES_PRESENT=true promote
+test "$(head -n 6 "$CALL_LOG" | grep -c '^inspect .*:1.2.3$')" = 6
+test "$(grep -c '^retag ' "$CALL_LOG")" = 6
+test "$(grep -Fc 'promote release' "$CALL_LOG" || true)" = 0
+
+# Reuse matching aliases, repair just the one that differs, and verify it.
+: > "$CALL_LOG"
+ALIASES_PRESENT=true STALE_ALIAS=ghcr.io/example/ntwire-relay:latest promote
+test "$(grep '^retag ' "$CALL_LOG")" = 'retag ghcr.io/example/ntwire-relay:latest'
+test "$(grep -c '^inspect ghcr.io/example/ntwire-relay:latest$' "$CALL_LOG")" = 2
+test "$(grep -Fc 'promote release' "$CALL_LOG" || true)" = 0
+
+# A fully reconciled rerun is read-only; old stable tags and failed preflights cannot write.
+: > "$CALL_LOG"
+ALIASES_PRESENT=true promote
+test "$(grep -c '^inspect ' "$CALL_LOG")" = 12
+test "$(grep -Ec '^(retag|promote release)' "$CALL_LOG" || true)" = 0
+: > "$CALL_LOG"
 LATEST=v1.2.4 expect_failure
+INVALID_SIGNATURE=true expect_failure
+MISSING_IMAGE=ghcr.io/example/ntwire-relay:1.2.3 expect_failure
+rm -f "$LATEST_SELECTOR"
+LATEST_AFTER_PREFLIGHT=v1.2.4 expect_failure
+grep -Fq 'no longer the latest stable release' "$tmp/output"
+
+# Fail visibly if the registry never returns the intended alias, without a new GitHub promotion.
+: > "$CALL_LOG"
+cp "$tmp/complete.json" "$RELEASE_FIXTURE"
+if UNVERIFIABLE_ALIAS=docker.io/nmaguiar/ntwire-server:latest promote; then
+  echo 'Expected unverifiable alias to fail promotion' >&2
+  exit 1
+fi
+grep -Fq 'did not resolve to' "$tmp/output"
+test "$(grep -Fc 'promote release' "$CALL_LOG" || true)" = 0

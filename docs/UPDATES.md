@@ -145,7 +145,10 @@ and enter the same tag. The workflow checks the release assets and images,
 points `latest` on Docker Hub and GHCR to the existing image digests, marks the
 GitHub release as stable and latest, and refreshes the GitHub Pages download
 manifest and Helm index. GitHub keeps the existing uploaded assets. If a
-registry step fails, rerun the promotion workflow for the same tag. If only the
+registry step fails or an image alias is stale, rerun promotion for the same tag.
+For the current stable release, it reconciles and verifies the aliases without
+rebuilding images or editing the GitHub release. Already-correct aliases are
+unchanged. It refuses to use an older stable release for repair. If only the
 Pages deployment job fails, rerun that job while its artifact is available.
 If the artifact has expired, run **Deploy static content to Pages** from the
 default branch to publish the latest stable release.
