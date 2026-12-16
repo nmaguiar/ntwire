@@ -35,10 +35,12 @@ compare each optimization against these fixture settings with diagnostic
 sampling off unless the comparison specifically needs queue data. Record any
 platform or hardware limits alongside the results.
 
-Build release artifacts with a patched Go toolchain. Go 1.27.4 fixes the
-standard-library HTTP/1 issue reported by the binary scan for Go 1.27.3.
-Run the release scan on the same toolchain and binaries intended for
-distribution. [Go vulnerability report](https://pkg.go.dev/vuln/GO-2026-6859)
+Build release artifacts with Go 1.27.5 or later. Go 1.27.5 fixes the
+standard-library IDNA and HTTP trailer issues, and `golang.org/x/net` v0.64.0
+fixes the corresponding module findings. Run the release scan on the same
+toolchain and binaries intended for distribution.
+[GO-2026-7051](https://pkg.go.dev/vuln/GO-2026-7051),
+[GO-2026-7052](https://pkg.go.dev/vuln/GO-2026-7052)
 
 Verify `LICENSE-QUIC-GO` is included in archives, images, and the
 macOS app bundle. Refresh it from the pinned module when upgrading
