@@ -1,19 +1,15 @@
 # binary-ntwire-darwin-amd64 — darwin/amd64
 
-- Scanned: 2026-12-12 02:49 UTC
-- Source commit: `50563fd8f5cb3f09a8884cd522141f5a2d3482f9`
-- Artifact: `sha256:130db71c61c09873d633b581d1cefb837a94b19c33d7668257d427d2f0aef05a`
+- Scanned: 2026-12-16 01:55 UTC
+- Source commit: `0ff332b55ee0c887ebeba21f919de2839b253430`
+- Artifact: `sha256:0d00bfdf5252dd039a6b271b21955c4aba2ac7c0ddd7a62768f0204236eaabf4`
 - Scanner: govulncheck (binary mode)
 
-CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 3
+CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 0
 
 Go vulnerability reports do not assign severity here; findings are counted as unknown. Binary analysis can include unreachable code.
 
-| Advisory | Severity | Package | Installed | Fixed |
-| --- | --- | --- | --- | --- |
-| [GO-2026-5932](https://pkg.go.dev/vuln/GO-2026-5932) | UNKNOWN | ,  |  |  |
-| [GO-2026-7051](https://pkg.go.dev/vuln/GO-2026-7051) | UNKNOWN | , ,  |  |  |
-| [GO-2026-7052](https://pkg.go.dev/vuln/GO-2026-7052) | UNKNOWN | , ,  |  |  |
+No vulnerabilities reported.
 
 <details><summary>Full scanner output</summary>
 
@@ -40,7 +36,7 @@ Go vulnerability reports do not assign severity here; findings are counted as un
     "modules": [
       {
         "path": "github.com/nmaguiar/ntwire",
-        "version": "v0.0.0-20261208133531-50563fd8f5cb"
+        "version": "v0.0.0-20261216013157-0ff332b55ee0"
       },
       {
         "path": "github.com/coder/websocket",
@@ -88,11 +84,11 @@ Go vulnerability reports do not assign severity here; findings are counted as un
       },
       {
         "path": "golang.org/x/crypto",
-        "version": "v0.58.0"
+        "version": "v0.60.0"
       },
       {
         "path": "golang.org/x/net",
-        "version": "v0.62.0"
+        "version": "v0.64.0"
       },
       {
         "path": "golang.org/x/oauth2",
@@ -100,15 +96,15 @@ Go vulnerability reports do not assign severity here; findings are counted as un
       },
       {
         "path": "golang.org/x/sys",
-        "version": "v0.49.0"
+        "version": "v0.50.0"
       },
       {
         "path": "golang.org/x/term",
-        "version": "v0.47.0"
+        "version": "v0.48.0"
       },
       {
         "path": "golang.org/x/text",
-        "version": "v0.43.0"
+        "version": "v0.44.0"
       },
       {
         "path": "golang.org/x/time",
@@ -32101,367 +32097,6 @@ Go vulnerability reports do not assign severity here; findings are counted as un
 {
   "progress": {
     "message": "Checking the binary against the vulnerabilities..."
-  }
-}
-{
-  "finding": {
-    "osv": "GO-2026-5932",
-    "fixed_version": "v0.58.1-0.20261009181718-2f1f834330b2",
-    "trace": [
-      {
-        "module": "golang.org/x/crypto",
-        "version": "v0.58.0"
-      }
-    ]
-  }
-}
-{
-  "finding": {
-    "osv": "GO-2026-7051",
-    "fixed_version": "v0.64.0",
-    "trace": [
-      {
-        "module": "golang.org/x/net",
-        "version": "v0.62.0"
-      }
-    ]
-  }
-}
-{
-  "finding": {
-    "osv": "GO-2026-7052",
-    "fixed_version": "v0.64.0",
-    "trace": [
-      {
-        "module": "golang.org/x/net",
-        "version": "v0.62.0"
-      }
-    ]
-  }
-}
-{
-  "finding": {
-    "osv": "GO-2026-5932",
-    "fixed_version": "v0.58.1-0.20261009181718-2f1f834330b2",
-    "trace": [
-      {
-        "module": "golang.org/x/crypto",
-        "version": "v0.58.0",
-        "package": "golang.org/x/crypto/openpgp"
-      }
-    ]
-  }
-}
-{
-  "finding": {
-    "osv": "GO-2026-5932",
-    "fixed_version": "v0.58.1-0.20261009181718-2f1f834330b2",
-    "trace": [
-      {
-        "module": "golang.org/x/crypto",
-        "version": "v0.58.0",
-        "package": "golang.org/x/crypto/openpgp/armor"
-      }
-    ]
-  }
-}
-{
-  "finding": {
-    "osv": "GO-2026-5932",
-    "fixed_version": "v0.58.1-0.20261009181718-2f1f834330b2",
-    "trace": [
-      {
-        "module": "golang.org/x/crypto",
-        "version": "v0.58.0",
-        "package": "golang.org/x/crypto/openpgp/clearsign"
-      }
-    ]
-  }
-}
-{
-  "finding": {
-    "osv": "GO-2026-5932",
-    "fixed_version": "v0.58.1-0.20261009181718-2f1f834330b2",
-    "trace": [
-      {
-        "module": "golang.org/x/crypto",
-        "version": "v0.58.0",
-        "package": "golang.org/x/crypto/openpgp/errors"
-      }
-    ]
-  }
-}
-{
-  "finding": {
-    "osv": "GO-2026-5932",
-    "fixed_version": "v0.58.1-0.20261009181718-2f1f834330b2",
-    "trace": [
-      {
-        "module": "golang.org/x/crypto",
-        "version": "v0.58.0",
-        "package": "golang.org/x/crypto/openpgp/elgamal"
-      }
-    ]
-  }
-}
-{
-  "finding": {
-    "osv": "GO-2026-5932",
-    "fixed_version": "v0.58.1-0.20261009181718-2f1f834330b2",
-    "trace": [
-      {
-        "module": "golang.org/x/crypto",
-        "version": "v0.58.0",
-        "package": "golang.org/x/crypto/openpgp/s2k"
-      }
-    ]
-  }
-}
-{
-  "finding": {
-    "osv": "GO-2026-7051",
-    "fixed_version": "v0.64.0",
-    "trace": [
-      {
-        "module": "golang.org/x/net",
-        "version": "v0.62.0",
-        "package": "golang.org/x/net/idna"
-      }
-    ]
-  }
-}
-{
-  "finding": {
-    "osv": "GO-2026-7052",
-    "fixed_version": "v0.64.0",
-    "trace": [
-      {
-        "module": "golang.org/x/net",
-        "version": "v0.62.0",
-        "package": "golang.org/x/net/http2"
-      }
-    ]
-  }
-}
-{
-  "finding": {
-    "osv": "GO-2026-5932",
-    "fixed_version": "v0.58.1-0.20261009181718-2f1f834330b2",
-    "trace": [
-      {
-        "module": "golang.org/x/crypto",
-        "version": "v0.58.0",
-        "package": "golang.org/x/crypto/openpgp/packet"
-      }
-    ]
-  }
-}
-{
-  "finding": {
-    "osv": "GO-2026-7051",
-    "fixed_version": "v0.64.0",
-    "trace": [
-      {
-        "module": "golang.org/x/net",
-        "version": "v0.62.0",
-        "package": "golang.org/x/net/idna",
-        "function": "ToASCII"
-      }
-    ]
-  }
-}
-{
-  "finding": {
-    "osv": "GO-2026-7051",
-    "fixed_version": "v0.64.0",
-    "trace": [
-      {
-        "module": "golang.org/x/net",
-        "version": "v0.62.0",
-        "package": "golang.org/x/net/idna",
-        "function": "ToUnicode"
-      }
-    ]
-  }
-}
-{
-  "finding": {
-    "osv": "GO-2026-7052",
-    "fixed_version": "v0.64.0",
-    "trace": [
-      {
-        "module": "golang.org/x/net",
-        "version": "v0.62.0",
-        "package": "golang.org/x/net/http2",
-        "function": "declareTrailer",
-        "receiver": "responseWriterState"
-      }
-    ]
-  }
-}
-{
-  "finding": {
-    "osv": "GO-2026-7052",
-    "fixed_version": "v0.64.0",
-    "trace": [
-      {
-        "module": "golang.org/x/net",
-        "version": "v0.62.0",
-        "package": "golang.org/x/net/http2",
-        "function": "promoteUndeclaredTrailers",
-        "receiver": "responseWriterState"
-      }
-    ]
-  }
-}
-{
-  "finding": {
-    "osv": "GO-2026-5932",
-    "fixed_version": "v0.58.1-0.20261009181718-2f1f834330b2",
-    "trace": [
-      {
-        "module": "golang.org/x/crypto",
-        "version": "v0.58.0",
-        "package": "golang.org/x/crypto/openpgp/packet",
-        "function": "org/x/crypto/openpgp/packet/*",
-        "receiver": "golang"
-      }
-    ]
-  }
-}
-{
-  "finding": {
-    "osv": "GO-2026-5932",
-    "fixed_version": "v0.58.1-0.20261009181718-2f1f834330b2",
-    "trace": [
-      {
-        "module": "golang.org/x/crypto",
-        "version": "v0.58.0",
-        "package": "golang.org/x/crypto/openpgp/clearsign",
-        "function": "org/x/crypto/openpgp/clearsign/*",
-        "receiver": "golang"
-      }
-    ]
-  }
-}
-{
-  "finding": {
-    "osv": "GO-2026-5932",
-    "fixed_version": "v0.58.1-0.20261009181718-2f1f834330b2",
-    "trace": [
-      {
-        "module": "golang.org/x/crypto",
-        "version": "v0.58.0",
-        "package": "golang.org/x/crypto/openpgp/s2k",
-        "function": "org/x/crypto/openpgp/s2k/*",
-        "receiver": "golang"
-      }
-    ]
-  }
-}
-{
-  "finding": {
-    "osv": "GO-2026-7051",
-    "fixed_version": "v0.64.0",
-    "trace": [
-      {
-        "module": "golang.org/x/net",
-        "version": "v0.62.0",
-        "package": "golang.org/x/net/idna",
-        "function": "ToASCII",
-        "receiver": "Profile"
-      }
-    ]
-  }
-}
-{
-  "finding": {
-    "osv": "GO-2026-7052",
-    "fixed_version": "v0.64.0",
-    "trace": [
-      {
-        "module": "golang.org/x/net",
-        "version": "v0.62.0",
-        "package": "golang.org/x/net/http2",
-        "function": "writeChunk",
-        "receiver": "responseWriterState"
-      }
-    ]
-  }
-}
-{
-  "finding": {
-    "osv": "GO-2026-5932",
-    "fixed_version": "v0.58.1-0.20261009181718-2f1f834330b2",
-    "trace": [
-      {
-        "module": "golang.org/x/crypto",
-        "version": "v0.58.0",
-        "package": "golang.org/x/crypto/openpgp",
-        "function": "org/x/crypto/openpgp/*",
-        "receiver": "golang"
-      }
-    ]
-  }
-}
-{
-  "finding": {
-    "osv": "GO-2026-5932",
-    "fixed_version": "v0.58.1-0.20261009181718-2f1f834330b2",
-    "trace": [
-      {
-        "module": "golang.org/x/crypto",
-        "version": "v0.58.0",
-        "package": "golang.org/x/crypto/openpgp/armor",
-        "function": "org/x/crypto/openpgp/armor/*",
-        "receiver": "golang"
-      }
-    ]
-  }
-}
-{
-  "finding": {
-    "osv": "GO-2026-5932",
-    "fixed_version": "v0.58.1-0.20261009181718-2f1f834330b2",
-    "trace": [
-      {
-        "module": "golang.org/x/crypto",
-        "version": "v0.58.0",
-        "package": "golang.org/x/crypto/openpgp/errors",
-        "function": "org/x/crypto/openpgp/errors/*",
-        "receiver": "golang"
-      }
-    ]
-  }
-}
-{
-  "finding": {
-    "osv": "GO-2026-5932",
-    "fixed_version": "v0.58.1-0.20261009181718-2f1f834330b2",
-    "trace": [
-      {
-        "module": "golang.org/x/crypto",
-        "version": "v0.58.0",
-        "package": "golang.org/x/crypto/openpgp/elgamal",
-        "function": "org/x/crypto/openpgp/elgamal/*",
-        "receiver": "golang"
-      }
-    ]
-  }
-}
-{
-  "finding": {
-    "osv": "GO-2026-7051",
-    "fixed_version": "v0.64.0",
-    "trace": [
-      {
-        "module": "golang.org/x/net",
-        "version": "v0.62.0",
-        "package": "golang.org/x/net/idna",
-        "function": "ToUnicode",
-        "receiver": "Profile"
-      }
-    ]
   }
 }
 ```
