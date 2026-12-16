@@ -12,7 +12,7 @@ import (
 )
 
 func TestValidateProxyURL(t *testing.T) {
-	for _, raw := range []string{"http://proxy", "http://bücher.example", "https://user:p%40ss@proxy:8443", "socks5://[::1]:1080", "socks5h://proxy", "HTTP://proxy:80"} {
+	for _, raw := range []string{"http://proxy", "http://bücher.example", "https://user:p%40ss@proxy:8443", "http://192.0.2.1:8080", "socks5://[::1]:1080", "socks5h://proxy", "HTTP://proxy:80"} {
 		if err := ValidateProxyURL(raw); err != nil {
 			t.Errorf("valid proxy rejected: %v", err)
 		}
@@ -23,6 +23,13 @@ func TestValidateProxyURL(t *testing.T) {
 		} else if strings.Contains(err.Error(), "secret") {
 			t.Fatal("error contains secret")
 		}
+	}
+}
+
+func TestValidateProxyURLRejectsOversizedUnicodeLabel(t *testing.T) {
+	raw := "https://" + strings.Repeat("ü", 64) + ".example"
+	if err := ValidateProxyURL(raw); err == nil || err.Error() != "proxy hostname is invalid" {
+		t.Fatalf("oversized Unicode label returned %v", err)
 	}
 }
 
