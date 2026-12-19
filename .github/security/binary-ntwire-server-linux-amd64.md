@@ -1,8 +1,8 @@
 # binary-ntwire-server-linux-amd64 — linux/amd64
 
-- Scanned: 2026-12-16 01:55 UTC
-- Source commit: `0ff332b55ee0c887ebeba21f919de2839b253430`
-- Artifact: `sha256:66368ce1677b7e744d0fd096f8f97d8708f7ddfeaf143efb802fccf938019978`
+- Scanned: 2026-12-19 08:33 UTC
+- Source commit: `edb666d72b5c1ca7bf914003968301f016692ff3`
+- Artifact: `sha256:b7340ca1a27b2f0ca2b8bbd834b5deb713753c7b34d0972291b7efd32442d392`
 - Scanner: govulncheck (binary mode)
 
 CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 0
@@ -20,7 +20,7 @@ No vulnerabilities reported.
     "scanner_name": "govulncheck",
     "scanner_version": "v1.11.0",
     "db": "https://vuln.go.dev",
-    "db_last_modified": "2026-12-11T21:51:05Z",
+    "db_last_modified": "2026-12-16T21:59:06Z",
     "scan_level": "symbol",
     "scan_mode": "binary"
   }
@@ -36,7 +36,7 @@ No vulnerabilities reported.
     "modules": [
       {
         "path": "github.com/nmaguiar/ntwire",
-        "version": "v0.0.0-20261216013157-0ff332b55ee0"
+        "version": "v0.0.0-20261216015656-edb666d72b5c"
       },
       {
         "path": "github.com/cilium/ebpf",

@@ -1,8 +1,8 @@
 # binary-ntwire-relay-windows-amd64 — windows/amd64
 
-- Scanned: 2026-12-16 01:55 UTC
-- Source commit: `0ff332b55ee0c887ebeba21f919de2839b253430`
-- Artifact: `sha256:a60c2d3906bb9e6f4731fe45bc3e3331f7f74f58dbfe5b1637de3a44f770708c`
+- Scanned: 2026-12-19 08:34 UTC
+- Source commit: `edb666d72b5c1ca7bf914003968301f016692ff3`
+- Artifact: `sha256:8ee1bb08e32f398cb35e223d4d92fb348fbb9001380a1d0b959bb925454378a2`
 - Scanner: govulncheck (binary mode)
 
 CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 0
@@ -20,7 +20,7 @@ No vulnerabilities reported.
     "scanner_name": "govulncheck",
     "scanner_version": "v1.11.0",
     "db": "https://vuln.go.dev",
-    "db_last_modified": "2026-12-11T21:51:05Z",
+    "db_last_modified": "2026-12-16T21:59:06Z",
     "scan_level": "symbol",
     "scan_mode": "binary"
   }
@@ -36,7 +36,7 @@ No vulnerabilities reported.
     "modules": [
       {
         "path": "github.com/nmaguiar/ntwire",
-        "version": "v0.0.0-20261216013157-0ff332b55ee0"
+        "version": "v0.0.0-20261216015656-edb666d72b5c"
       },
       {
         "path": "github.com/coder/websocket",
@@ -1417,6 +1417,68 @@ No vulnerabilities reported.
     "database_specific": {
       "url": "https://pkg.go.dev/vuln/GO-2026-6813",
       "review_status": "REVIEWED"
+    }
+  }
+}
+{
+  "osv": {
+    "schema_version": "1.3.1",
+    "id": "GO-2026-7138",
+    "modified": "2026-12-16T21:36:04Z",
+    "published": "2026-12-16T21:36:04Z",
+    "aliases": [
+      "CVE-2026-85280",
+      "GHSA-hwp8-w8pv-xq8f"
+    ],
+    "summary": "go-openapi swag: Uncontrolled resource consumption via YAML anchor/alias expansion in YAMLToJSON (\"billion laughs\") (DoS) in github.com/go-openapi/swag/yamlutils",
+    "details": "go-openapi swag: Uncontrolled resource consumption via YAML anchor/alias expansion in YAMLToJSON (\"billion laughs\") (DoS) in github.com/go-openapi/swag/yamlutils",
+    "affected": [
+      {
+        "package": {
+          "name": "github.com/go-openapi/swag/yamlutils",
+          "ecosystem": "Go"
+        },
+        "ranges": [
+          {
+            "type": "SEMVER",
+            "events": [
+              {
+                "introduced": "0"
+              },
+              {
+                "fixed": "0.27.1"
+              }
+            ]
+          }
+        ],
+        "ecosystem_specific": {}
+      }
+    ],
+    "references": [
+      {
+        "type": "ADVISORY",
+        "url": "https://github.com/go-openapi/swag/security/advisories/GHSA-hwp8-w8pv-xq8f"
+      },
+      {
+        "type": "ADVISORY",
+        "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-85280"
+      },
+      {
+        "type": "FIX",
+        "url": "https://github.com/go-openapi/swag/commit/bba3dcff9adadd0fcfc5a4c424828865baa95ba5"
+      },
+      {
+        "type": "FIX",
+        "url": "https://github.com/go-openapi/swag/pull/220"
+      },
+      {
+        "type": "WEB",
+        "url": "https://github.com/go-openapi/swag/releases/tag/v0.27.1"
+      }
+    ],
+    "database_specific": {
+      "url": "https://pkg.go.dev/vuln/GO-2026-7138",
+      "review_status": "UNREVIEWED"
     }
   }
 }
