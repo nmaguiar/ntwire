@@ -106,6 +106,7 @@ func TestSmartProxyFailurePolicy(t *testing.T) {
 }
 
 func TestSmartProxyHTTPPoolNeverReplays(t *testing.T) {
+	const trailerCount = 32
 	var requests, dials atomic.Int64
 	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
@@ -118,7 +119,12 @@ func TestSmartProxyHTTPPoolNeverReplays(t *testing.T) {
 			_ = conn.Close()
 			return
 		}
+		w.Header().Set("Trailer", "X-Status")
 		_, _ = io.WriteString(w, "ok")
+		w.Header().Set("X-Status", "complete")
+		for i := range trailerCount {
+			w.Header().Set(fmt.Sprintf("%sX-Result-%d", http.TrailerPrefix, i), fmt.Sprint(i))
+		}
 	}))
 	defer origin.Close()
 	cfg := testConfig(t)
@@ -151,10 +157,23 @@ func TestSmartProxyHTTPPoolNeverReplays(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, _ = io.Copy(io.Discard, resp.Body)
+		body, err := io.ReadAll(resp.Body)
 		_ = resp.Body.Close()
+		if err != nil {
+			t.Fatalf("%s read response: %v", tc.path, err)
+		}
 		if resp.StatusCode != tc.status {
 			t.Fatalf("%s got %s", tc.path, resp.Status)
+		}
+		if tc.status == http.StatusOK {
+			if string(body) != "ok" || len(resp.Trailer) != trailerCount+1 || resp.Trailer.Get("X-Status") != "complete" {
+				t.Fatalf("%s body=%q trailers=%v", tc.path, body, resp.Trailer)
+			}
+			for i := range trailerCount {
+				if got := resp.Trailer.Get(fmt.Sprintf("X-Result-%d", i)); got != fmt.Sprint(i) {
+					t.Errorf("%s trailer %d = %q", tc.path, i, got)
+				}
+			}
 		}
 	}
 	if requests.Load() != 3 || dials.Load() != 1 {

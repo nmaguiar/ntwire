@@ -16,11 +16,11 @@ jobs:
   exec: |
     var entries = []
     if (isString(args.directory)) {
-      entries = io.listFiles(args.directory).files.filter(f => /^binary-.*\.counts\.json$/.test(f.filename)).map(f => {
+      entries = io.listFiles(args.directory).files.filter(f => /^(binary|image)-.*\.counts\.json$/.test(f.filename)).map(f => {
         var name = f.filename.replace(/\.counts\.json$/, "")
-        return { input: args.directory + "/" + f.filename, file: args.directory + "/" + name + ".svg", label: name.replace(/^binary-/, "") }
+        return { input: args.directory + "/" + f.filename, file: args.directory + "/" + name + ".svg", label: name.replace(/^(binary|image)-/, "") }
       })
-      if (entries.length === 0) throw "No binary counts found"
+      if (entries.length === 0) throw "No scan counts found"
     } else {
       if (!isString(args.input) || !isString(args.file) || !isString(args.label)) throw "Missing badge input, file or label"
       entries = [args]

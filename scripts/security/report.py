@@ -32,22 +32,41 @@ def parse(kind, raw):
     if not messages or 'config' not in messages[0] or not messages[0]['config'].get('protocol_version'):
         raise ValueError('missing govulncheck config')
     osv = {m['osv']['id']: m['osv'] for m in messages if 'osv' in m}
-    ids = {m['finding']['osv'] for m in messages if 'finding' in m}
-    if ids - osv.keys():
-        raise ValueError('missing advisory details')
-    return [(i, 'UNKNOWN', ', '.join(a.get('module', {}).get('path', '') for a in osv[i].get('affected', [])), '', '', 'https://pkg.go.dev/vuln/' + i) for i in sorted(ids)]
+    rows = set()
+    for message in messages:
+        if 'finding' not in message:
+            continue
+        finding = message['finding']
+        ident = finding['osv']
+        if ident not in osv:
+            raise ValueError('missing advisory details')
+        # Only the first frame describes the vulnerable code. Later frames are callers.
+        trace = finding.get('trace') or []
+        frame = trace[0] if trace else {}
+        package = frame.get('package') or frame.get('module')
+        if not package:
+            names = {a.get('package', {}).get('name') for a in osv[ident].get('affected', [])}
+            # With no trace name, these are possible matches for this finding.
+            package = ' or '.join(sorted(name for name in names if name))
+        installed = frame.get('version') or ''
+        fixed = finding.get('fixed_version') or ''
+        rows.add((ident, 'UNKNOWN', package, installed, fixed, 'https://pkg.go.dev/vuln/' + ident))
+    return sorted(rows)
 
 def render(kind, raw, target, platform, identity, commit, output):
     findings = parse(kind, raw)
     counts = {level: 0 for level in LEVELS}
-    for _, severity, *_ in findings:
-        counts[severity if severity in counts else 'UNKNOWN'] += 1
+    if kind == 'binary':
+        counts['UNKNOWN'] = len({row[0] for row in findings})
+    else:
+        for _, severity, *_ in findings:
+            counts[severity if severity in counts else 'UNKNOWN'] += 1
     now = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
     def cell(v):
         return str(v).replace('|', '&#124;').replace('\n', ' ')
     lines = [f'# {target} — {platform}', '', f'- Scanned: {now}', f'- Source commit: `{commit}`', f'- Artifact: `{identity}`', f'- Scanner: {"Trivy" if kind == "image" else "govulncheck (binary mode)"}', '', ' | '.join(f'{k}: {v}' for k, v in counts.items()), '']
     if kind == 'binary':
-        lines += ['Go vulnerability reports do not assign severity here; findings are counted as unknown. Binary analysis can include unreachable code.', '']
+        lines += ['Each Go advisory ID with a finding is counted once as unknown severity. Table rows show the reported package and version combinations. Binary analysis can include unreachable code.', '']
     if findings:
         lines += ['| Advisory | Severity | Package | Installed | Fixed |', '| --- | --- | --- | --- | --- |']
         for ident, severity, package, installed, fixed, url in findings:

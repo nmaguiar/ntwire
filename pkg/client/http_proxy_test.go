@@ -74,6 +74,7 @@ func TestHTTPProxy_ForwardStreamingTrailersAndKeepAlive(t *testing.T) {
 		w.Header().Set("Trailer", "X-Download")
 		w.Write(body)
 		w.Header().Set("X-Download", "done")
+		w.Header().Set(http.TrailerPrefix+"X-Checksum", "matched")
 	}))
 	defer upstream.Close()
 	second := httptest.NewServer(upstream.Config.Handler)
@@ -99,7 +100,7 @@ func TestHTTPProxy_ForwardStreamingTrailersAndKeepAlive(t *testing.T) {
 		}
 		b, err := io.ReadAll(resp.Body)
 		resp.Body.Close()
-		if err != nil || len(b) != 60000 || resp.Trailer.Get("X-Download") != "done" {
+		if err != nil || len(b) != 60000 || resp.Trailer.Get("X-Download") != "done" || resp.Trailer.Get("X-Checksum") != "matched" {
 			t.Fatalf("response bytes=%d trailer=%v err=%v", len(b), resp.Trailer, err)
 		}
 	}

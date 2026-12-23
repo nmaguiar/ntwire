@@ -1,0 +1,155 @@
+name: Scan security artifacts
+
+on:
+  workflow_call:
+    inputs:
+      source_commit:
+        description: Commit to build and identify in security reports
+        type: string
+        required: true
+      published_images:
+        description: Scan the Docker image digests uploaded by jobs in the caller workflow
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  SOURCE_COMMIT: ${{ inputs.source_commit }}
+
+jobs:
+  scan-images:
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [ntwire-client, ntwire-server, ntwire-relay]
+        arch: [amd64, arm64]
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      with:
+        ref: ${{ inputs.source_commit }}
+        persist-credentials: false
+    - if: inputs.published_images
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      with:
+        name: digest-${{ matrix.image }}-${{ matrix.arch }}
+        path: digests
+    - name: Scan container image
+      env:
+        IMAGE: ${{ matrix.image }}
+        ARCH: ${{ matrix.arch }}
+        PUBLISHED_IMAGES: ${{ inputs.published_images }}
+      run: |
+        if [[ "$PUBLISHED_IMAGES" == true ]]; then
+          digest=$(cat "digests/$IMAGE-$ARCH")
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          image="nmaguiar/$IMAGE@$digest"
+          scan_target=("$image")
+        else
+          case "$IMAGE" in
+            ntwire-server) dockerfile=deploy/docker/Dockerfile ;;
+            ntwire-client) dockerfile=deploy/docker/Dockerfile.client ;;
+            ntwire-relay) dockerfile=deploy/docker/Dockerfile.relay ;;
+          esac
+          tag="ntwire-security/$IMAGE:$ARCH"
+          docker build --platform "linux/$ARCH" --file "$dockerfile" --tag "$tag" .
+          image=$(docker image inspect --format '{{.Id}}' "$tag")
+          docker save --output image.tar "$tag"
+          scan_target=(--input /work/image.tar)
+        fi
+        docker run --rm -v "$PWD:/work" aquasec/trivy:0.76.1 image --platform "linux/$ARCH" --scanners vuln --format json --output /work/scan.json "${scan_target[@]}"
+        python3 scripts/security/report.py --kind image --input scan.json --target "image-$IMAGE-linux-$ARCH" --platform "linux/$ARCH" --identity "$image" --commit "$SOURCE_COMMIT" --output reports
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      with:
+        name: image-scan-${{ matrix.image }}-${{ matrix.arch }}
+        path: reports/
+        if-no-files-found: error
+
+  scan-binaries:
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: linux, arch: amd64, binary: ntwire, runner: ubuntu-latest}
+          - {os: linux, arch: amd64, binary: ntwire-server, runner: ubuntu-latest}
+          - {os: linux, arch: amd64, binary: ntwire-relay, runner: ubuntu-latest}
+          - {os: linux, arch: amd64, binary: ntwire-gui, runner: ubuntu-latest}
+          - {os: linux, arch: arm64, binary: ntwire, runner: ubuntu-latest}
+          - {os: linux, arch: arm64, binary: ntwire-server, runner: ubuntu-latest}
+          - {os: linux, arch: arm64, binary: ntwire-relay, runner: ubuntu-latest}
+          - {os: linux, arch: arm64, binary: ntwire-gui, runner: ubuntu-latest}
+          - {os: windows, arch: amd64, binary: ntwire, runner: ubuntu-latest}
+          - {os: windows, arch: amd64, binary: ntwire-server, runner: ubuntu-latest}
+          - {os: windows, arch: amd64, binary: ntwire-relay, runner: ubuntu-latest}
+          - {os: windows, arch: amd64, binary: ntwire-gui, runner: ubuntu-latest}
+          - {os: windows, arch: arm64, binary: ntwire, runner: ubuntu-latest}
+          - {os: windows, arch: arm64, binary: ntwire-server, runner: ubuntu-latest}
+          - {os: windows, arch: arm64, binary: ntwire-relay, runner: ubuntu-latest}
+          - {os: windows, arch: arm64, binary: ntwire-gui, runner: ubuntu-latest}
+          - {os: darwin, arch: amd64, binary: ntwire, runner: ubuntu-latest}
+          - {os: darwin, arch: amd64, binary: ntwire-server, runner: ubuntu-latest}
+          - {os: darwin, arch: amd64, binary: ntwire-relay, runner: ubuntu-latest}
+          - {os: darwin, arch: arm64, binary: ntwire, runner: ubuntu-latest}
+          - {os: darwin, arch: arm64, binary: ntwire-server, runner: ubuntu-latest}
+          - {os: darwin, arch: arm64, binary: ntwire-relay, runner: ubuntu-latest}
+          - {os: darwin, arch: arm64, binary: ntwire-gui, runner: macos-latest}
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      with:
+        ref: ${{ inputs.source_commit }}
+        persist-credentials: false
+    - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+      with:
+        go-version: stable
+    - name: Build and scan executable
+      env:
+        GOOS: ${{ matrix.os }}
+        GOARCH: ${{ matrix.arch }}
+        BINARY: ${{ matrix.binary }}
+      run: |
+        env -u GOOS -u GOARCH go install golang.org/x/vuln/cmd/govulncheck@latest
+        suffix=""
+        flags="-s -w"
+        if [ "$GOOS" = windows ]; then suffix=.exe; fi
+        if [ "$GOOS" = windows ] && [ "$BINARY" = ntwire-gui ]; then flags="$flags -H=windowsgui"; fi
+        go build -ldflags "$flags" -o "artifact$suffix" "./cmd/$BINARY"
+        digest=$(shasum -a 256 "artifact$suffix" | cut -d ' ' -f 1)
+        "$(go env GOPATH)/bin/govulncheck" -mode binary -format json "artifact$suffix" > scan.json
+        python3 scripts/security/report.py --kind binary --input scan.json --target "binary-$BINARY-$GOOS-$GOARCH" --platform "$GOOS/$GOARCH" --identity "sha256:$digest" --commit "$SOURCE_COMMIT" --output reports
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      with:
+        name: binary-scan-${{ matrix.binary }}-${{ matrix.os }}-${{ matrix.arch }}
+        path: reports/
+        if-no-files-found: error
+
+  prepare-reports:
+    needs: [scan-images, scan-binaries]
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      with:
+        ref: ${{ inputs.source_commit }}
+        persist-credentials: false
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      with:
+        pattern: '*-scan-*'
+        path: reports
+        merge-multiple: true
+    - name: Generate severity badges
+      uses: openaf/ojob-action@v7
+      with:
+        ojob: .github/ojobs/security-badge.yaml
+        args: 'directory=reports'
+        dist: nightly
+    - name: Remove intermediate counts
+      run: rm reports/*.counts.json
+    - name: Verify complete report set
+      run: python3 scripts/security/verify_reports.py reports "$SOURCE_COMMIT"
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      with:
+        name: security-reports
+        path: reports/
+        if-no-files-found: error

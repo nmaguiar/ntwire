@@ -10,9 +10,9 @@ It needs neither a host network interface nor elevated privileges. See
 [Security](docs/SECURITY.md) for the trust model and the implications of
 binding a local tunnel beyond loopback.
 
-## Weekly security scans
+## Daily security scans
 
-The weekly image build scans the published image digests with Trivy and freshly built release variants with govulncheck. Badges show counts by severity; govulncheck findings are counted as unknown because they are not assigned a severity here. Each badge links to a report with the source commit, artifact identity, scan time, severity counts, and scanner output. Findings do not block publication; failed scans do. Reports appear after the first successful scheduled or manual run.
+The [Daily Security Reports](.github/workflows/security-reports.yml) workflow builds from the default branch and scans container images with Trivy and release binary variants with govulncheck. It runs daily at 02:43 UTC and can also run manually from the default branch. Each badge links to a report with the source commit, artifact identity, scan time, severity counts, and scanner output. Govulncheck findings appear under unknown severity. The workflow refreshes the badges and reports only after all scans succeed, even when they find vulnerabilities.
 
 ### Container images
 

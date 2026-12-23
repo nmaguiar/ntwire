@@ -1,0 +1,52 @@
+name: Daily Security Reports
+
+on:
+  schedule:
+    - cron: '43 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-security-reports
+  cancel-in-progress: false
+
+env:
+  SOURCE_COMMIT: ${{ github.sha }}
+
+jobs:
+  scan-security:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    uses: ./.github/workflows/scan-security.yml
+    with:
+      source_commit: ${{ github.sha }}
+
+  publish-reports:
+    needs: [scan-security]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      with:
+        ref: ${{ github.event.repository.default_branch }}
+        fetch-depth: 0
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      with:
+        name: security-reports
+        path: reports
+    - name: Validate and publish complete reports
+      env:
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      run: |
+        python3 scripts/security/verify_reports.py reports "$SOURCE_COMMIT"
+        git merge-base --is-ancestor "$SOURCE_COMMIT" HEAD
+        mkdir -p .github/security
+        cp reports/*.md reports/*.svg .github/security/
+        git add .github/security
+        if git diff --cached --quiet; then exit 0; fi
+        git config user.name 'github-actions[bot]'
+        git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+        git commit -m 'chore(security): update daily vulnerability reports'
+        git push origin "HEAD:refs/heads/$DEFAULT_BRANCH"
