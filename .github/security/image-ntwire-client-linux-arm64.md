@@ -1,11 +1,11 @@
 # image-ntwire-client-linux-arm64 — linux/arm64
 
-- Scanned: 2026-12-06 03:08 UTC
-- Source commit: `72b9da17ffaa658ee1c7588bbb0dbec967ec8150`
-- Artifact: `nmaguiar/ntwire-client@sha256:417ae86672578f280265f25e6a2de442d20c400b831de0ce2cf51d86553dc833`
+- Scanned: 2026-12-19 08:33 UTC
+- Source commit: `edb666d72b5c1ca7bf914003968301f016692ff3`
+- Artifact: `nmaguiar/ntwire-client@sha256:4c54aa54fab2afabfec2e977d05427544f5d764f3a8512aa5ece93ad4afd27ee`
 - Scanner: Trivy
 
-CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 5
+CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
 
 | Advisory | Severity | Package | Installed | Fixed |
 | --- | --- | --- | --- | --- |
@@ -13,7 +13,6 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 5
 | DLA-4792-1 | UNKNOWN | tzdata | 2026b-0+deb12u1 | 2026c-0+deb12u1 |
 | DLA-4854-1 | UNKNOWN | tzdata | 2026b-0+deb12u1 | 2026e-0+deb12u1 |
 | DLA-4867-1 | UNKNOWN | tzdata | 2026b-0+deb12u1 | 2026f-0+deb12u1 |
-| GO-2026-5932 | UNKNOWN | golang.org/x/crypto | v0.58.0 | 0.58.1-0.20261009181718-2f1f834330b2 |
 
 <details><summary>Full scanner output</summary>
 
@@ -23,10 +22,10 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 5
   "Trivy": {
     "Version": "0.76.1"
   },
-  "ReportID": "01a24953-3115-7615-afb6-aafd9dc6a888",
-  "CreatedAt": "2026-12-06T03:08:38.549401744Z",
-  "ArtifactID": "sha256:99b73c38cb3023488a91e403e88ee06ce09baeb8b43e2c673987fc3042061877",
-  "ArtifactName": "nmaguiar/ntwire-client@sha256:417ae86672578f280265f25e6a2de442d20c400b831de0ce2cf51d86553dc833",
+  "ReportID": "01a28d6f-75b5-722c-ba1f-0bd1503dbbdc",
+  "CreatedAt": "2026-12-19T08:33:41.813143614Z",
+  "ArtifactID": "sha256:a059d22a1338f3f790d7eea15053f923df3dcdff8d39264eab0a1e6ae965ab5e",
+  "ArtifactName": "nmaguiar/ntwire-client@sha256:4c54aa54fab2afabfec2e977d05427544f5d764f3a8512aa5ece93ad4afd27ee",
   "ArtifactType": "container_image",
   "Metadata": {
     "Size": 27312128,
@@ -34,7 +33,7 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 5
       "Family": "debian",
       "Name": "12.15"
     },
-    "ImageID": "sha256:1c5c50232f2e577ab14b5d90c0cd7fab85d7ff9d4ec41730569c8e6e9fcbfd1a",
+    "ImageID": "sha256:bd09f8aee72fb64ec5b7eefc7cb31b352a728166ccf430c5c507152548dc0088",
     "DiffIDs": [
       "sha256:6fc9269a8b4d61cdd276e80d170e4caa1566efc1b9f42442fdad4f69836b3c4f",
       "sha256:8fa10c0194df9b7c054c90dbe482585f768a54428fc90a5b78a0066a123b1bba",
@@ -48,18 +47,18 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 5
       "sha256:ad51d0769d16ba578106a177987dfe3d2e02c1668c852b795b2f6b024068242a",
       "sha256:6e7fbcf090d09b73a4aa85f9dce690d0ace73877c150b7c56955487b6e7a822a",
       "sha256:5904c32f457c96a16c8c68f5ccdf518c8138cd9e5971de9ce6d564fc481af222",
-      "sha256:090ac40e82e81d123032d46959f8888a911c252711fef33f11546baa6b53322a",
-      "sha256:28aa247c285ee95c96edc3953a3a562650bfb4cee7d8d2f7be4cee57fba71e71",
-      "sha256:725d6d3545cc0778bfaa38f6bb13e4cb7a7453b16fa4d8648535c4946e156e1b",
-      "sha256:e8d849cb11b3ef629c5c2f070782462fb8adb4e4129c923986823ff365e2506b"
+      "sha256:1e0db5a8bae16012ec28452f56b95767eb9a10d2479692c3d7de6e47850b6845",
+      "sha256:14e66ac03af74105d01e058c292e1f254fbd01d7c43d1b2095d42b965fea6d4d",
+      "sha256:ec9f10b9e1bacf2ed5bbed5a90bb327265a1ab4ea6f19c958b9ed9f2129b08b1",
+      "sha256:101bb83c386682b1c10dbcecd5f9784207cb4952b21d8eb7d91e573256ac5104"
     ],
     "RepoDigests": [
-      "nmaguiar/ntwire-client@sha256:417ae86672578f280265f25e6a2de442d20c400b831de0ce2cf51d86553dc833"
+      "nmaguiar/ntwire-client@sha256:4c54aa54fab2afabfec2e977d05427544f5d764f3a8512aa5ece93ad4afd27ee"
     ],
-    "Reference": "nmaguiar/ntwire-client@sha256:417ae86672578f280265f25e6a2de442d20c400b831de0ce2cf51d86553dc833",
+    "Reference": "nmaguiar/ntwire-client@sha256:4c54aa54fab2afabfec2e977d05427544f5d764f3a8512aa5ece93ad4afd27ee",
     "ImageConfig": {
       "architecture": "arm64",
-      "created": "2026-12-06T03:06:30.21360642Z",
+      "created": "2026-12-19T08:31:05.17720211Z",
       "history": [
         {
           "created": "1970-01-01T00:00:00Z",
@@ -110,51 +109,51 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 5
           "created_by": "bazel build //common:cacerts_debian12_arm64_tar"
         },
         {
-          "created": "2026-12-06T03:06:30.108468163Z",
+          "created": "2026-12-19T08:31:05.068997477Z",
           "created_by": "COPY /src/LICENSE-QUIC-GO /usr/share/licenses/ntwire/LICENSE-QUIC-GO # buildkit",
           "comment": "buildkit.dockerfile.v0"
         },
         {
-          "created": "2026-12-06T03:06:30.114990669Z",
+          "created": "2026-12-19T08:31:05.078381777Z",
           "created_by": "COPY /src/LICENSE-QPACK /usr/share/licenses/ntwire/LICENSE-QPACK # buildkit",
           "comment": "buildkit.dockerfile.v0"
         },
         {
-          "created": "2026-12-06T03:06:30.203449844Z",
+          "created": "2026-12-19T08:31:05.164831792Z",
           "created_by": "ENV HOME=/home/nonroot",
           "comment": "buildkit.dockerfile.v0",
           "empty_layer": true
         },
         {
-          "created": "2026-12-06T03:06:30.203449844Z",
+          "created": "2026-12-19T08:31:05.164831792Z",
           "created_by": "COPY /out/ntwire /ntwire # buildkit",
           "comment": "buildkit.dockerfile.v0"
         },
         {
-          "created": "2026-12-06T03:06:30.21360642Z",
+          "created": "2026-12-19T08:31:05.17720211Z",
           "created_by": "COPY --chown=nonroot:nonroot /out/state /home/nonroot/.ntwire # buildkit",
           "comment": "buildkit.dockerfile.v0"
         },
         {
-          "created": "2026-12-06T03:06:30.21360642Z",
+          "created": "2026-12-19T08:31:05.17720211Z",
           "created_by": "USER nonroot:nonroot",
           "comment": "buildkit.dockerfile.v0",
           "empty_layer": true
         },
         {
-          "created": "2026-12-06T03:06:30.21360642Z",
+          "created": "2026-12-19T08:31:05.17720211Z",
           "created_by": "VOLUME [/home/nonroot/.ntwire]",
           "comment": "buildkit.dockerfile.v0",
           "empty_layer": true
         },
         {
-          "created": "2026-12-06T03:06:30.21360642Z",
+          "created": "2026-12-19T08:31:05.17720211Z",
           "created_by": "ENV NTWIRE_LOG_FORMAT=json",
           "comment": "buildkit.dockerfile.v0",
           "empty_layer": true
         },
         {
-          "created": "2026-12-06T03:06:30.21360642Z",
+          "created": "2026-12-19T08:31:05.17720211Z",
           "created_by": "ENTRYPOINT [\"/ntwire\"]",
           "comment": "buildkit.dockerfile.v0",
           "empty_layer": true
@@ -176,10 +175,10 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 5
           "sha256:ad51d0769d16ba578106a177987dfe3d2e02c1668c852b795b2f6b024068242a",
           "sha256:6e7fbcf090d09b73a4aa85f9dce690d0ace73877c150b7c56955487b6e7a822a",
           "sha256:5904c32f457c96a16c8c68f5ccdf518c8138cd9e5971de9ce6d564fc481af222",
-          "sha256:090ac40e82e81d123032d46959f8888a911c252711fef33f11546baa6b53322a",
-          "sha256:28aa247c285ee95c96edc3953a3a562650bfb4cee7d8d2f7be4cee57fba71e71",
-          "sha256:725d6d3545cc0778bfaa38f6bb13e4cb7a7453b16fa4d8648535c4946e156e1b",
-          "sha256:e8d849cb11b3ef629c5c2f070782462fb8adb4e4129c923986823ff365e2506b"
+          "sha256:1e0db5a8bae16012ec28452f56b95767eb9a10d2479692c3d7de6e47850b6845",
+          "sha256:14e66ac03af74105d01e058c292e1f254fbd01d7c43d1b2095d42b965fea6d4d",
+          "sha256:ec9f10b9e1bacf2ed5bbed5a90bb327265a1ab4ea6f19c958b9ed9f2129b08b1",
+          "sha256:101bb83c386682b1c10dbcecd5f9784207cb4952b21d8eb7d91e573256ac5104"
         ]
       },
       "config": {
@@ -262,29 +261,29 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 5
       },
       {
         "Size": 5120,
-        "Digest": "sha256:e4618fb103acd034f8986d1465ac6828e0f4cfa2f3f169c97fbc4fa4420f0276",
-        "DiffID": "sha256:090ac40e82e81d123032d46959f8888a911c252711fef33f11546baa6b53322a"
+        "Digest": "sha256:81a3252c9be675585177685cf5f405ec09467a8740716b13cd2de1e53edc5789",
+        "DiffID": "sha256:1e0db5a8bae16012ec28452f56b95767eb9a10d2479692c3d7de6e47850b6845"
       },
       {
         "Size": 5120,
-        "Digest": "sha256:2e01f816f427978d6bef81d4078cf98bb57774a20da6455d11f6864e0c01267e",
-        "DiffID": "sha256:28aa247c285ee95c96edc3953a3a562650bfb4cee7d8d2f7be4cee57fba71e71"
+        "Digest": "sha256:ba743b7337680e17c7c22d5ade1f8ac7f4fe5255f754e2e9fe62b73d66ee1782",
+        "DiffID": "sha256:14e66ac03af74105d01e058c292e1f254fbd01d7c43d1b2095d42b965fea6d4d"
       },
       {
         "Size": 24119296,
-        "Digest": "sha256:7c966cd39235ec46f8c2d116ff65662239ce19cb9f0d7fa741da4cb13840dbc2",
-        "DiffID": "sha256:725d6d3545cc0778bfaa38f6bb13e4cb7a7453b16fa4d8648535c4946e156e1b"
+        "Digest": "sha256:fca39c57154b6014cc5e50365efe8fae46b67621d5b224aa85b2acf3139916d3",
+        "DiffID": "sha256:ec9f10b9e1bacf2ed5bbed5a90bb327265a1ab4ea6f19c958b9ed9f2129b08b1"
       },
       {
         "Size": 2560,
-        "Digest": "sha256:220c3d1fee1815cbfa83b9aaf40f0984d951e3cc07a0db62d9e3c734f92c503e",
-        "DiffID": "sha256:e8d849cb11b3ef629c5c2f070782462fb8adb4e4129c923986823ff365e2506b"
+        "Digest": "sha256:d96e0554091955051a1244f953e8c50c539014e7ac1047cbe2a75f67b80b4776",
+        "DiffID": "sha256:101bb83c386682b1c10dbcecd5f9784207cb4952b21d8eb7d91e573256ac5104"
       }
     ]
   },
   "Results": [
     {
-      "Target": "nmaguiar/ntwire-client@sha256:417ae86672578f280265f25e6a2de442d20c400b831de0ce2cf51d86553dc833 (debian 12.15)",
+      "Target": "nmaguiar/ntwire-client@sha256:4c54aa54fab2afabfec2e977d05427544f5d764f3a8512aa5ece93ad4afd27ee (debian 12.15)",
       "Class": "os-pkgs",
       "Type": "debian",
       "Packages": [
@@ -1552,7 +1551,7 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 5
             "Name": "Debian Security Tracker",
             "URL": "https://salsa.debian.org/security-tracker-team/security-tracker"
           },
-          "Fingerprint": "sha256:36b5e4a74d2f36052fa0a253b33249292f09f34121709ede4a4c2fef41bdd1a5",
+          "Fingerprint": "sha256:acb035fe422216ceb7c583670a2fc87c778ea56be0e61cda1b368fcb6ea6264d",
           "Title": "ca-certificates - security update",
           "Description": "Description Not Available",
           "Severity": "UNKNOWN"
@@ -1580,7 +1579,7 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 5
             "Name": "Debian Security Tracker",
             "URL": "https://salsa.debian.org/security-tracker-team/security-tracker"
           },
-          "Fingerprint": "sha256:446d65753c59ea3a69a1be7203a4ae2fc425bba5a3ac25efd5127d0b2b1b8b11",
+          "Fingerprint": "sha256:d4d16910547a3678ed811f3564db17b01a949a5a124ad4979eab33a198a28d33",
           "Title": "tzdata - new timezone database",
           "Description": "Description Not Available",
           "Severity": "UNKNOWN"
@@ -1608,7 +1607,7 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 5
             "Name": "Debian Security Tracker",
             "URL": "https://salsa.debian.org/security-tracker-team/security-tracker"
           },
-          "Fingerprint": "sha256:1bae3c3ff059655df6e65595dba39ce0dcb3760eda3aea4cac7cb01f8252b84c",
+          "Fingerprint": "sha256:69393e1f3ac889f4ea4cbd6ba47d098919da2fb424da0cedbddcab3c38c9fcdf",
           "Title": "tzdata - new timezone database",
           "Description": "Description Not Available",
           "Severity": "UNKNOWN"
@@ -1636,7 +1635,7 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 5
             "Name": "Debian Security Tracker",
             "URL": "https://salsa.debian.org/security-tracker-team/security-tracker"
           },
-          "Fingerprint": "sha256:a967214fb1b13dab3db6292a5046924ba682c989ce86f71fc8f89b2f3c8605d6",
+          "Fingerprint": "sha256:7d04969a0689ed77de57ae28616a3ccbe7a6464e32a71719ff576c6aee1bd96c",
           "Title": "tzdata - new timezone database",
           "Description": "Description Not Available",
           "Severity": "UNKNOWN"
@@ -1649,13 +1648,13 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 5
       "Type": "gobinary",
       "Packages": [
         {
-          "ID": "github.com/nmaguiar/ntwire@v0.0.0-20261206013005-72b9da17ffaa",
+          "ID": "github.com/nmaguiar/ntwire@v0.0.0-20261216015656-edb666d72b5c",
           "Name": "github.com/nmaguiar/ntwire",
           "Identifier": {
-            "PURL": "pkg:golang/github.com/nmaguiar/ntwire@v0.0.0-20261206013005-72b9da17ffaa",
-            "UID": "363407ec389c8069"
+            "PURL": "pkg:golang/github.com/nmaguiar/ntwire@v0.0.0-20261216015656-edb666d72b5c",
+            "UID": "4260e0ad9de2b8de"
           },
-          "Version": "v0.0.0-20261206013005-72b9da17ffaa",
+          "Version": "v0.0.0-20261216015656-edb666d72b5c",
           "Relationship": "root",
           "DependsOn": [
             "github.com/cilium/ebpf@v0.22.0",
@@ -1677,38 +1676,38 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 5
             "github.com/vishvananda/netns@v0.0.5",
             "github.com/youmark/pkcs8@v0.0.0-20240726163527-a2c0da244d78",
             "github.com/zalando/go-keyring@v0.2.8",
-            "golang.org/x/crypto@v0.58.0",
-            "golang.org/x/net@v0.62.0",
+            "golang.org/x/crypto@v0.60.0",
+            "golang.org/x/net@v0.64.0",
             "golang.org/x/oauth2@v0.37.0",
-            "golang.org/x/sync@v0.24.0",
-            "golang.org/x/sys@v0.49.0",
-            "golang.org/x/term@v0.47.0",
-            "golang.org/x/text@v0.43.0",
+            "golang.org/x/sync@v0.25.0",
+            "golang.org/x/sys@v0.50.0",
+            "golang.org/x/term@v0.48.0",
+            "golang.org/x/text@v0.44.0",
             "golang.org/x/time@v0.16.0",
             "golang.zx2c4.com/wireguard/wgctrl@v0.0.0-20241231184526-a9ab2273dd10",
             "golang.zx2c4.com/wireguard@v0.0.0-20261024220952-b3bc704ef0ee",
             "gopkg.in/yaml.v3@v3.0.1",
             "gvisor.dev/gvisor@v0.0.0-20250503011706-39ed1f5ac29c",
-            "stdlib@v1.27.4"
+            "stdlib@v1.27.5"
           ],
           "Layer": {
-            "Digest": "sha256:7c966cd39235ec46f8c2d116ff65662239ce19cb9f0d7fa741da4cb13840dbc2",
-            "DiffID": "sha256:725d6d3545cc0778bfaa38f6bb13e4cb7a7453b16fa4d8648535c4946e156e1b"
+            "Digest": "sha256:fca39c57154b6014cc5e50365efe8fae46b67621d5b224aa85b2acf3139916d3",
+            "DiffID": "sha256:ec9f10b9e1bacf2ed5bbed5a90bb327265a1ab4ea6f19c958b9ed9f2129b08b1"
           },
           "AnalyzedBy": "gobinary"
         },
         {
-          "ID": "stdlib@v1.27.4",
+          "ID": "stdlib@v1.27.5",
           "Name": "stdlib",
           "Identifier": {
-            "PURL": "pkg:golang/stdlib@v1.27.4",
-            "UID": "4aabc853f17e6a1c"
+            "PURL": "pkg:golang/stdlib@v1.27.5",
+            "UID": "d7bff283a854825b"
           },
-          "Version": "v1.27.4",
+          "Version": "v1.27.5",
           "Relationship": "direct",
           "Layer": {
-            "Digest": "sha256:7c966cd39235ec46f8c2d116ff65662239ce19cb9f0d7fa741da4cb13840dbc2",
-            "DiffID": "sha256:725d6d3545cc0778bfaa38f6bb13e4cb7a7453b16fa4d8648535c4946e156e1b"
+            "Digest": "sha256:fca39c57154b6014cc5e50365efe8fae46b67621d5b224aa85b2acf3139916d3",
+            "DiffID": "sha256:ec9f10b9e1bacf2ed5bbed5a90bb327265a1ab4ea6f19c958b9ed9f2129b08b1"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -1721,8 +1720,8 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 5
           },
           "Version": "v0.22.0",
           "Layer": {
-            "Digest": "sha256:7c966cd39235ec46f8c2d116ff65662239ce19cb9f0d7fa741da4cb13840dbc2",
-            "DiffID": "sha256:725d6d3545cc0778bfaa38f6bb13e4cb7a7453b16fa4d8648535c4946e156e1b"
+            "Digest": "sha256:fca39c57154b6014cc5e50365efe8fae46b67621d5b224aa85b2acf3139916d3",
+            "DiffID": "sha256:ec9f10b9e1bacf2ed5bbed5a90bb327265a1ab4ea6f19c958b9ed9f2129b08b1"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -1735,8 +1734,8 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 5
           },
           "Version": "v1.8.15",
           "Layer": {
-            "Digest": "sha256:7c966cd39235ec46f8c2d116ff65662239ce19cb9f0d7fa741da4cb13840dbc2",
-            "DiffID": "sha256:725d6d3545cc0778bfaa38f6bb13e4cb7a7453b16fa4d8648535c4946e156e1b"
+            "Digest": "sha256:fca39c57154b6014cc5e50365efe8fae46b67621d5b224aa85b2acf3139916d3",
+            "DiffID": "sha256:ec9f10b9e1bacf2ed5bbed5a90bb327265a1ab4ea6f19c958b9ed9f2129b08b1"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -1749,8 +1748,8 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 5
           },
           "Version": "v3.21.0",
           "Layer": {
-            "Digest": "sha256:7c966cd39235ec46f8c2d116ff65662239ce19cb9f0d7fa741da4cb13840dbc2",
-            "DiffID": "sha256:725d6d3545cc0778bfaa38f6bb13e4cb7a7453b16fa4d8648535c4946e156e1b"
+            "Digest": "sha256:fca39c57154b6014cc5e50365efe8fae46b67621d5b224aa85b2acf3139916d3",
+            "DiffID": "sha256:ec9f10b9e1bacf2ed5bbed5a90bb327265a1ab4ea6f19c958b9ed9f2129b08b1"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -1763,8 +1762,8 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 5
           },
           "Version": "v1.10.1",
           "Layer": {
-            "Digest": "sha256:7c966cd39235ec46f8c2d116ff65662239ce19cb9f0d7fa741da4cb13840dbc2",
-            "DiffID": "sha256:725d6d3545cc0778bfaa38f6bb13e4cb7a7453b16fa4d8648535c4946e156e1b"
+            "Digest": "sha256:fca39c57154b6014cc5e50365efe8fae46b67621d5b224aa85b2acf3139916d3",
+            "DiffID": "sha256:ec9f10b9e1bacf2ed5bbed5a90bb327265a1ab4ea6f19c958b9ed9f2129b08b1"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -1777,8 +1776,8 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 5
           },
           "Version": "v4.1.9",
           "Layer": {
-            "Digest": "sha256:7c966cd39235ec46f8c2d116ff65662239ce19cb9f0d7fa741da4cb13840dbc2",
-            "DiffID": "sha256:725d6d3545cc0778bfaa38f6bb13e4cb7a7453b16fa4d8648535c4946e156e1b"
+            "Digest": "sha256:fca39c57154b6014cc5e50365efe8fae46b67621d5b224aa85b2acf3139916d3",
+            "DiffID": "sha256:ec9f10b9e1bacf2ed5bbed5a90bb327265a1ab4ea6f19c958b9ed9f2129b08b1"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -1791,8 +1790,8 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 5
           },
           "Version": "v5.2.4",
           "Layer": {
-            "Digest": "sha256:7c966cd39235ec46f8c2d116ff65662239ce19cb9f0d7fa741da4cb13840dbc2",
-            "DiffID": "sha256:725d6d3545cc0778bfaa38f6bb13e4cb7a7453b16fa4d8648535c4946e156e1b"
+            "Digest": "sha256:fca39c57154b6014cc5e50365efe8fae46b67621d5b224aa85b2acf3139916d3",
+            "DiffID": "sha256:ec9f10b9e1bacf2ed5bbed5a90bb327265a1ab4ea6f19c958b9ed9f2129b08b1"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -1805,8 +1804,8 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 5
           },
           "Version": "v1.1.3",
           "Layer": {
-            "Digest": "sha256:7c966cd39235ec46f8c2d116ff65662239ce19cb9f0d7fa741da4cb13840dbc2",
-            "DiffID": "sha256:725d6d3545cc0778bfaa38f6bb13e4cb7a7453b16fa4d8648535c4946e156e1b"
+            "Digest": "sha256:fca39c57154b6014cc5e50365efe8fae46b67621d5b224aa85b2acf3139916d3",
+            "DiffID": "sha256:ec9f10b9e1bacf2ed5bbed5a90bb327265a1ab4ea6f19c958b9ed9f2129b08b1"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -1819,8 +1818,8 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 5
           },
           "Version": "v0.3.0",
           "Layer": {
-            "Digest": "sha256:7c966cd39235ec46f8c2d116ff65662239ce19cb9f0d7fa741da4cb13840dbc2",
-            "DiffID": "sha256:725d6d3545cc0778bfaa38f6bb13e4cb7a7453b16fa4d8648535c4946e156e1b"
+            "Digest": "sha256:fca39c57154b6014cc5e50365efe8fae46b67621d5b224aa85b2acf3139916d3",
+            "DiffID": "sha256:ec9f10b9e1bacf2ed5bbed5a90bb327265a1ab4ea6f19c958b9ed9f2129b08b1"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -1833,8 +1832,8 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 5
           },
           "Version": "v1.0.5",
           "Layer": {
-            "Digest": "sha256:7c966cd39235ec46f8c2d116ff65662239ce19cb9f0d7fa741da4cb13840dbc2",
-            "DiffID": "sha256:725d6d3545cc0778bfaa38f6bb13e4cb7a7453b16fa4d8648535c4946e156e1b"
+            "Digest": "sha256:fca39c57154b6014cc5e50365efe8fae46b67621d5b224aa85b2acf3139916d3",
+            "DiffID": "sha256:ec9f10b9e1bacf2ed5bbed5a90bb327265a1ab4ea6f19c958b9ed9f2129b08b1"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -1847,8 +1846,8 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 5
           },
           "Version": "v1.3.2",
           "Layer": {
-            "Digest": "sha256:7c966cd39235ec46f8c2d116ff65662239ce19cb9f0d7fa741da4cb13840dbc2",
-            "DiffID": "sha256:725d6d3545cc0778bfaa38f6bb13e4cb7a7453b16fa4d8648535c4946e156e1b"
+            "Digest": "sha256:fca39c57154b6014cc5e50365efe8fae46b67621d5b224aa85b2acf3139916d3",
+            "DiffID": "sha256:ec9f10b9e1bacf2ed5bbed5a90bb327265a1ab4ea6f19c958b9ed9f2129b08b1"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -1861,8 +1860,8 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 5
           },
           "Version": "v1.7.3-0.20250113171957-fbb4dce95f42",
           "Layer": {
-            "Digest": "sha256:7c966cd39235ec46f8c2d116ff65662239ce19cb9f0d7fa741da4cb13840dbc2",
-            "DiffID": "sha256:725d6d3545cc0778bfaa38f6bb13e4cb7a7453b16fa4d8648535c4946e156e1b"
+            "Digest": "sha256:fca39c57154b6014cc5e50365efe8fae46b67621d5b224aa85b2acf3139916d3",
+            "DiffID": "sha256:ec9f10b9e1bacf2ed5bbed5a90bb327265a1ab4ea6f19c958b9ed9f2129b08b1"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -1875,8 +1874,8 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 5
           },
           "Version": "v0.5.1",
           "Layer": {
-            "Digest": "sha256:7c966cd39235ec46f8c2d116ff65662239ce19cb9f0d7fa741da4cb13840dbc2",
-            "DiffID": "sha256:725d6d3545cc0778bfaa38f6bb13e4cb7a7453b16fa4d8648535c4946e156e1b"
+            "Digest": "sha256:fca39c57154b6014cc5e50365efe8fae46b67621d5b224aa85b2acf3139916d3",
+            "DiffID": "sha256:ec9f10b9e1bacf2ed5bbed5a90bb327265a1ab4ea6f19c958b9ed9f2129b08b1"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -1889,8 +1888,8 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 5
           },
           "Version": "v0.6.0",
           "Layer": {
-            "Digest": "sha256:7c966cd39235ec46f8c2d116ff65662239ce19cb9f0d7fa741da4cb13840dbc2",
-            "DiffID": "sha256:725d6d3545cc0778bfaa38f6bb13e4cb7a7453b16fa4d8648535c4946e156e1b"
+            "Digest": "sha256:fca39c57154b6014cc5e50365efe8fae46b67621d5b224aa85b2acf3139916d3",
+            "DiffID": "sha256:ec9f10b9e1bacf2ed5bbed5a90bb327265a1ab4ea6f19c958b9ed9f2129b08b1"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -1903,8 +1902,8 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 5
           },
           "Version": "v0.66.0",
           "Layer": {
-            "Digest": "sha256:7c966cd39235ec46f8c2d116ff65662239ce19cb9f0d7fa741da4cb13840dbc2",
-            "DiffID": "sha256:725d6d3545cc0778bfaa38f6bb13e4cb7a7453b16fa4d8648535c4946e156e1b"
+            "Digest": "sha256:fca39c57154b6014cc5e50365efe8fae46b67621d5b224aa85b2acf3139916d3",
+            "DiffID": "sha256:ec9f10b9e1bacf2ed5bbed5a90bb327265a1ab4ea6f19c958b9ed9f2129b08b1"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -1917,8 +1916,8 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 5
           },
           "Version": "v0.0.0-20200617195104-da1b6568686e",
           "Layer": {
-            "Digest": "sha256:7c966cd39235ec46f8c2d116ff65662239ce19cb9f0d7fa741da4cb13840dbc2",
-            "DiffID": "sha256:725d6d3545cc0778bfaa38f6bb13e4cb7a7453b16fa4d8648535c4946e156e1b"
+            "Digest": "sha256:fca39c57154b6014cc5e50365efe8fae46b67621d5b224aa85b2acf3139916d3",
+            "DiffID": "sha256:ec9f10b9e1bacf2ed5bbed5a90bb327265a1ab4ea6f19c958b9ed9f2129b08b1"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -1931,8 +1930,8 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 5
           },
           "Version": "v1.3.1",
           "Layer": {
-            "Digest": "sha256:7c966cd39235ec46f8c2d116ff65662239ce19cb9f0d7fa741da4cb13840dbc2",
-            "DiffID": "sha256:725d6d3545cc0778bfaa38f6bb13e4cb7a7453b16fa4d8648535c4946e156e1b"
+            "Digest": "sha256:fca39c57154b6014cc5e50365efe8fae46b67621d5b224aa85b2acf3139916d3",
+            "DiffID": "sha256:ec9f10b9e1bacf2ed5bbed5a90bb327265a1ab4ea6f19c958b9ed9f2129b08b1"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -1945,8 +1944,8 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 5
           },
           "Version": "v0.0.5",
           "Layer": {
-            "Digest": "sha256:7c966cd39235ec46f8c2d116ff65662239ce19cb9f0d7fa741da4cb13840dbc2",
-            "DiffID": "sha256:725d6d3545cc0778bfaa38f6bb13e4cb7a7453b16fa4d8648535c4946e156e1b"
+            "Digest": "sha256:fca39c57154b6014cc5e50365efe8fae46b67621d5b224aa85b2acf3139916d3",
+            "DiffID": "sha256:ec9f10b9e1bacf2ed5bbed5a90bb327265a1ab4ea6f19c958b9ed9f2129b08b1"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -1959,8 +1958,8 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 5
           },
           "Version": "v0.0.0-20240726163527-a2c0da244d78",
           "Layer": {
-            "Digest": "sha256:7c966cd39235ec46f8c2d116ff65662239ce19cb9f0d7fa741da4cb13840dbc2",
-            "DiffID": "sha256:725d6d3545cc0778bfaa38f6bb13e4cb7a7453b16fa4d8648535c4946e156e1b"
+            "Digest": "sha256:fca39c57154b6014cc5e50365efe8fae46b67621d5b224aa85b2acf3139916d3",
+            "DiffID": "sha256:ec9f10b9e1bacf2ed5bbed5a90bb327265a1ab4ea6f19c958b9ed9f2129b08b1"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -1973,36 +1972,36 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 5
           },
           "Version": "v0.2.8",
           "Layer": {
-            "Digest": "sha256:7c966cd39235ec46f8c2d116ff65662239ce19cb9f0d7fa741da4cb13840dbc2",
-            "DiffID": "sha256:725d6d3545cc0778bfaa38f6bb13e4cb7a7453b16fa4d8648535c4946e156e1b"
+            "Digest": "sha256:fca39c57154b6014cc5e50365efe8fae46b67621d5b224aa85b2acf3139916d3",
+            "DiffID": "sha256:ec9f10b9e1bacf2ed5bbed5a90bb327265a1ab4ea6f19c958b9ed9f2129b08b1"
           },
           "AnalyzedBy": "gobinary"
         },
         {
-          "ID": "golang.org/x/crypto@v0.58.0",
+          "ID": "golang.org/x/crypto@v0.60.0",
           "Name": "golang.org/x/crypto",
           "Identifier": {
-            "PURL": "pkg:golang/golang.org/x/crypto@v0.58.0",
-            "UID": "6f77977a2f772eaf"
+            "PURL": "pkg:golang/golang.org/x/crypto@v0.60.0",
+            "UID": "3c385f7fe8cf08e8"
           },
-          "Version": "v0.58.0",
+          "Version": "v0.60.0",
           "Layer": {
-            "Digest": "sha256:7c966cd39235ec46f8c2d116ff65662239ce19cb9f0d7fa741da4cb13840dbc2",
-            "DiffID": "sha256:725d6d3545cc0778bfaa38f6bb13e4cb7a7453b16fa4d8648535c4946e156e1b"
+            "Digest": "sha256:fca39c57154b6014cc5e50365efe8fae46b67621d5b224aa85b2acf3139916d3",
+            "DiffID": "sha256:ec9f10b9e1bacf2ed5bbed5a90bb327265a1ab4ea6f19c958b9ed9f2129b08b1"
           },
           "AnalyzedBy": "gobinary"
         },
         {
-          "ID": "golang.org/x/net@v0.62.0",
+          "ID": "golang.org/x/net@v0.64.0",
           "Name": "golang.org/x/net",
           "Identifier": {
-            "PURL": "pkg:golang/golang.org/x/net@v0.62.0",
-            "UID": "474bb29dc0f82f48"
+            "PURL": "pkg:golang/golang.org/x/net@v0.64.0",
+            "UID": "9c8c1f48680f83ef"
           },
-          "Version": "v0.62.0",
+          "Version": "v0.64.0",
           "Layer": {
-            "Digest": "sha256:7c966cd39235ec46f8c2d116ff65662239ce19cb9f0d7fa741da4cb13840dbc2",
-            "DiffID": "sha256:725d6d3545cc0778bfaa38f6bb13e4cb7a7453b16fa4d8648535c4946e156e1b"
+            "Digest": "sha256:fca39c57154b6014cc5e50365efe8fae46b67621d5b224aa85b2acf3139916d3",
+            "DiffID": "sha256:ec9f10b9e1bacf2ed5bbed5a90bb327265a1ab4ea6f19c958b9ed9f2129b08b1"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -2015,64 +2014,64 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 5
           },
           "Version": "v0.37.0",
           "Layer": {
-            "Digest": "sha256:7c966cd39235ec46f8c2d116ff65662239ce19cb9f0d7fa741da4cb13840dbc2",
-            "DiffID": "sha256:725d6d3545cc0778bfaa38f6bb13e4cb7a7453b16fa4d8648535c4946e156e1b"
+            "Digest": "sha256:fca39c57154b6014cc5e50365efe8fae46b67621d5b224aa85b2acf3139916d3",
+            "DiffID": "sha256:ec9f10b9e1bacf2ed5bbed5a90bb327265a1ab4ea6f19c958b9ed9f2129b08b1"
           },
           "AnalyzedBy": "gobinary"
         },
         {
-          "ID": "golang.org/x/sync@v0.24.0",
+          "ID": "golang.org/x/sync@v0.25.0",
           "Name": "golang.org/x/sync",
           "Identifier": {
-            "PURL": "pkg:golang/golang.org/x/sync@v0.24.0",
-            "UID": "8eab24abb473dfc5"
+            "PURL": "pkg:golang/golang.org/x/sync@v0.25.0",
+            "UID": "86ab4acb94367cc6"
           },
-          "Version": "v0.24.0",
+          "Version": "v0.25.0",
           "Layer": {
-            "Digest": "sha256:7c966cd39235ec46f8c2d116ff65662239ce19cb9f0d7fa741da4cb13840dbc2",
-            "DiffID": "sha256:725d6d3545cc0778bfaa38f6bb13e4cb7a7453b16fa4d8648535c4946e156e1b"
+            "Digest": "sha256:fca39c57154b6014cc5e50365efe8fae46b67621d5b224aa85b2acf3139916d3",
+            "DiffID": "sha256:ec9f10b9e1bacf2ed5bbed5a90bb327265a1ab4ea6f19c958b9ed9f2129b08b1"
           },
           "AnalyzedBy": "gobinary"
         },
         {
-          "ID": "golang.org/x/sys@v0.49.0",
+          "ID": "golang.org/x/sys@v0.50.0",
           "Name": "golang.org/x/sys",
           "Identifier": {
-            "PURL": "pkg:golang/golang.org/x/sys@v0.49.0",
-            "UID": "65762c4e601b23e3"
+            "PURL": "pkg:golang/golang.org/x/sys@v0.50.0",
+            "UID": "ae9cd4ea4567fcdc"
           },
-          "Version": "v0.49.0",
+          "Version": "v0.50.0",
           "Layer": {
-            "Digest": "sha256:7c966cd39235ec46f8c2d116ff65662239ce19cb9f0d7fa741da4cb13840dbc2",
-            "DiffID": "sha256:725d6d3545cc0778bfaa38f6bb13e4cb7a7453b16fa4d8648535c4946e156e1b"
+            "Digest": "sha256:fca39c57154b6014cc5e50365efe8fae46b67621d5b224aa85b2acf3139916d3",
+            "DiffID": "sha256:ec9f10b9e1bacf2ed5bbed5a90bb327265a1ab4ea6f19c958b9ed9f2129b08b1"
           },
           "AnalyzedBy": "gobinary"
         },
         {
-          "ID": "golang.org/x/term@v0.47.0",
+          "ID": "golang.org/x/term@v0.48.0",
           "Name": "golang.org/x/term",
           "Identifier": {
-            "PURL": "pkg:golang/golang.org/x/term@v0.47.0",
-            "UID": "6859f39eaa3625d4"
+            "PURL": "pkg:golang/golang.org/x/term@v0.48.0",
+            "UID": "4217300cc7c6bdc8"
           },
-          "Version": "v0.47.0",
+          "Version": "v0.48.0",
           "Layer": {
-            "Digest": "sha256:7c966cd39235ec46f8c2d116ff65662239ce19cb9f0d7fa741da4cb13840dbc2",
-            "DiffID": "sha256:725d6d3545cc0778bfaa38f6bb13e4cb7a7453b16fa4d8648535c4946e156e1b"
+            "Digest": "sha256:fca39c57154b6014cc5e50365efe8fae46b67621d5b224aa85b2acf3139916d3",
+            "DiffID": "sha256:ec9f10b9e1bacf2ed5bbed5a90bb327265a1ab4ea6f19c958b9ed9f2129b08b1"
           },
           "AnalyzedBy": "gobinary"
         },
         {
-          "ID": "golang.org/x/text@v0.43.0",
+          "ID": "golang.org/x/text@v0.44.0",
           "Name": "golang.org/x/text",
           "Identifier": {
-            "PURL": "pkg:golang/golang.org/x/text@v0.43.0",
-            "UID": "a126056c15799eab"
+            "PURL": "pkg:golang/golang.org/x/text@v0.44.0",
+            "UID": "f176203caac20f42"
           },
-          "Version": "v0.43.0",
+          "Version": "v0.44.0",
           "Layer": {
-            "Digest": "sha256:7c966cd39235ec46f8c2d116ff65662239ce19cb9f0d7fa741da4cb13840dbc2",
-            "DiffID": "sha256:725d6d3545cc0778bfaa38f6bb13e4cb7a7453b16fa4d8648535c4946e156e1b"
+            "Digest": "sha256:fca39c57154b6014cc5e50365efe8fae46b67621d5b224aa85b2acf3139916d3",
+            "DiffID": "sha256:ec9f10b9e1bacf2ed5bbed5a90bb327265a1ab4ea6f19c958b9ed9f2129b08b1"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -2085,8 +2084,8 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 5
           },
           "Version": "v0.16.0",
           "Layer": {
-            "Digest": "sha256:7c966cd39235ec46f8c2d116ff65662239ce19cb9f0d7fa741da4cb13840dbc2",
-            "DiffID": "sha256:725d6d3545cc0778bfaa38f6bb13e4cb7a7453b16fa4d8648535c4946e156e1b"
+            "Digest": "sha256:fca39c57154b6014cc5e50365efe8fae46b67621d5b224aa85b2acf3139916d3",
+            "DiffID": "sha256:ec9f10b9e1bacf2ed5bbed5a90bb327265a1ab4ea6f19c958b9ed9f2129b08b1"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -2099,8 +2098,8 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 5
           },
           "Version": "v0.0.0-20261024220952-b3bc704ef0ee",
           "Layer": {
-            "Digest": "sha256:7c966cd39235ec46f8c2d116ff65662239ce19cb9f0d7fa741da4cb13840dbc2",
-            "DiffID": "sha256:725d6d3545cc0778bfaa38f6bb13e4cb7a7453b16fa4d8648535c4946e156e1b"
+            "Digest": "sha256:fca39c57154b6014cc5e50365efe8fae46b67621d5b224aa85b2acf3139916d3",
+            "DiffID": "sha256:ec9f10b9e1bacf2ed5bbed5a90bb327265a1ab4ea6f19c958b9ed9f2129b08b1"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -2113,8 +2112,8 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 5
           },
           "Version": "v0.0.0-20241231184526-a9ab2273dd10",
           "Layer": {
-            "Digest": "sha256:7c966cd39235ec46f8c2d116ff65662239ce19cb9f0d7fa741da4cb13840dbc2",
-            "DiffID": "sha256:725d6d3545cc0778bfaa38f6bb13e4cb7a7453b16fa4d8648535c4946e156e1b"
+            "Digest": "sha256:fca39c57154b6014cc5e50365efe8fae46b67621d5b224aa85b2acf3139916d3",
+            "DiffID": "sha256:ec9f10b9e1bacf2ed5bbed5a90bb327265a1ab4ea6f19c958b9ed9f2129b08b1"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -2127,8 +2126,8 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 5
           },
           "Version": "v3.0.1",
           "Layer": {
-            "Digest": "sha256:7c966cd39235ec46f8c2d116ff65662239ce19cb9f0d7fa741da4cb13840dbc2",
-            "DiffID": "sha256:725d6d3545cc0778bfaa38f6bb13e4cb7a7453b16fa4d8648535c4946e156e1b"
+            "Digest": "sha256:fca39c57154b6014cc5e50365efe8fae46b67621d5b224aa85b2acf3139916d3",
+            "DiffID": "sha256:ec9f10b9e1bacf2ed5bbed5a90bb327265a1ab4ea6f19c958b9ed9f2129b08b1"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -2141,42 +2140,10 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 5
           },
           "Version": "v0.0.0-20250503011706-39ed1f5ac29c",
           "Layer": {
-            "Digest": "sha256:7c966cd39235ec46f8c2d116ff65662239ce19cb9f0d7fa741da4cb13840dbc2",
-            "DiffID": "sha256:725d6d3545cc0778bfaa38f6bb13e4cb7a7453b16fa4d8648535c4946e156e1b"
+            "Digest": "sha256:fca39c57154b6014cc5e50365efe8fae46b67621d5b224aa85b2acf3139916d3",
+            "DiffID": "sha256:ec9f10b9e1bacf2ed5bbed5a90bb327265a1ab4ea6f19c958b9ed9f2129b08b1"
           },
           "AnalyzedBy": "gobinary"
-        }
-      ],
-      "Vulnerabilities": [
-        {
-          "VulnerabilityID": "GO-2026-5932",
-          "PkgID": "golang.org/x/crypto@v0.58.0",
-          "PkgName": "golang.org/x/crypto",
-          "PkgIdentifier": {
-            "PURL": "pkg:golang/golang.org/x/crypto@v0.58.0",
-            "UID": "6f77977a2f772eaf"
-          },
-          "InstalledVersion": "v0.58.0",
-          "FixedVersion": "0.58.1-0.20261009181718-2f1f834330b2",
-          "Status": "fixed",
-          "Layer": {
-            "Digest": "sha256:7c966cd39235ec46f8c2d116ff65662239ce19cb9f0d7fa741da4cb13840dbc2",
-            "DiffID": "sha256:725d6d3545cc0778bfaa38f6bb13e4cb7a7453b16fa4d8648535c4946e156e1b"
-          },
-          "DataSource": {
-            "ID": "govulndb",
-            "Name": "The Go Vulnerability Database",
-            "URL": "https://pkg.go.dev/vuln/"
-          },
-          "Fingerprint": "sha256:9bb3cf90acaa7f09e0c54277679dd5877f264ce31fa6aaebf6164b99e142cd28",
-          "Title": "The golang.org/x/crypto/openpgp package is unmaintained, unsafe by design, and has known security issues",
-          "Description": "The golang.org/x/crypto/openpgp package is unsafe by design, has numerous known security issues, is not maintained, and should not be used.\n\nIf you are required to interoperate with OpenPGP systems and need a maintained package, consider github.com/ProtonMail/go-crypto/openpgp which is a maintained fork that aims to be a drop-in replacement for this package.",
-          "Severity": "UNKNOWN",
-          "References": [
-            "https://go.dev/issue/44226",
-            "https://go.dev/issue/81227",
-            "https://pkg.go.dev/vuln/GO-2026-5932"
-          ]
         }
       ]
     }
