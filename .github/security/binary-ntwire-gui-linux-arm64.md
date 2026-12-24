@@ -1,13 +1,13 @@
 # binary-ntwire-gui-linux-arm64 — linux/arm64
 
-- Scanned: 2026-12-19 08:34 UTC
-- Source commit: `edb666d72b5c1ca7bf914003968301f016692ff3`
-- Artifact: `sha256:57c4121fa3ea8a3d211f4ce8afbead8dae38fe136fff61c5f49a162ff9e4fed0`
+- Scanned: 2026-12-24 09:22 UTC
+- Source commit: `80eed2f648f614620135ebec40fddd14f0db8fa5`
+- Artifact: `sha256:93f2b7d0a417262e535e29b6d448b93c0ee993b813f60e86864eccf805c1ba77`
 - Scanner: govulncheck (binary mode)
 
 CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 0
 
-Go vulnerability reports do not assign severity here; findings are counted as unknown. Binary analysis can include unreachable code.
+Each Go advisory ID with a finding is counted once as unknown severity. Table rows show the reported package and version combinations. Binary analysis can include unreachable code.
 
 No vulnerabilities reported.
 
@@ -36,7 +36,7 @@ No vulnerabilities reported.
     "modules": [
       {
         "path": "github.com/nmaguiar/ntwire",
-        "version": "v0.0.0-20261216015656-edb666d72b5c"
+        "version": "v0.0.0-20261223025817-80eed2f648f6"
       },
       {
         "path": "fyne.io/systray",

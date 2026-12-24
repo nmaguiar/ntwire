@@ -1,13 +1,13 @@
 # binary-ntwire-windows-arm64 — windows/arm64
 
-- Scanned: 2026-12-19 08:34 UTC
-- Source commit: `edb666d72b5c1ca7bf914003968301f016692ff3`
-- Artifact: `sha256:a4306f4a439e364b075cd911b34b42c8372e38667047b80b144a463b1a95d59f`
+- Scanned: 2026-12-24 09:22 UTC
+- Source commit: `80eed2f648f614620135ebec40fddd14f0db8fa5`
+- Artifact: `sha256:7c51d9720de48e9c9e02ac98dc9f527c16499d5608aa7230843c6788f97f1a0d`
 - Scanner: govulncheck (binary mode)
 
 CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 0
 
-Go vulnerability reports do not assign severity here; findings are counted as unknown. Binary analysis can include unreachable code.
+Each Go advisory ID with a finding is counted once as unknown severity. Table rows show the reported package and version combinations. Binary analysis can include unreachable code.
 
 No vulnerabilities reported.
 
@@ -36,7 +36,7 @@ No vulnerabilities reported.
     "modules": [
       {
         "path": "github.com/nmaguiar/ntwire",
-        "version": "v0.0.0-20261216015656-edb666d72b5c"
+        "version": "v0.0.0-20261223025817-80eed2f648f6"
       },
       {
         "path": "github.com/coder/websocket",

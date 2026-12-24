@@ -1,13 +1,13 @@
 # binary-ntwire-server-linux-arm64 — linux/arm64
 
-- Scanned: 2026-12-19 08:34 UTC
-- Source commit: `edb666d72b5c1ca7bf914003968301f016692ff3`
-- Artifact: `sha256:768e7809e16117d38c689417b26954a1c748c9df26c0c0c028d06c9c1266e4d7`
+- Scanned: 2026-12-24 09:23 UTC
+- Source commit: `80eed2f648f614620135ebec40fddd14f0db8fa5`
+- Artifact: `sha256:4b0f18aa1c0e136dde9f79710bf445e6e0d759cc11350429f3448de21b728d66`
 - Scanner: govulncheck (binary mode)
 
 CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 0
 
-Go vulnerability reports do not assign severity here; findings are counted as unknown. Binary analysis can include unreachable code.
+Each Go advisory ID with a finding is counted once as unknown severity. Table rows show the reported package and version combinations. Binary analysis can include unreachable code.
 
 No vulnerabilities reported.
 
@@ -36,7 +36,7 @@ No vulnerabilities reported.
     "modules": [
       {
         "path": "github.com/nmaguiar/ntwire",
-        "version": "v0.0.0-20261216015656-edb666d72b5c"
+        "version": "v0.0.0-20261223025817-80eed2f648f6"
       },
       {
         "path": "github.com/cilium/ebpf",
