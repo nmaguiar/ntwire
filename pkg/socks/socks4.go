@@ -50,7 +50,7 @@ func (s *Server) serveSocks4(ctx context.Context, conn net.Conn, br *bufio.Reade
 			return
 		}
 		writeSocks4Reply(conn, socks4Granted, port, ipBuf)
-		s.relay(conn, br, out)
+		s.relay(ctx, conn, br, out)
 	case socks4CmdBind:
 		if !s.allowBind {
 			s.log.Warn("socks4 BIND denied by policy")
@@ -84,7 +84,7 @@ func (s *Server) doSocks4Bind(ctx context.Context, conn net.Conn, br *bufio.Read
 	}
 	writeSocks4Reply(conn, socks4Granted, bl.port, localIP)
 
-	peer, o := s.acceptBind(bl)
+	peer, o := s.acceptBind(ctx, bl)
 	if o != outcomeGranted {
 		writeSocks4Reply(conn, socks4Rejected, dstPort, reqIP)
 		return
@@ -95,7 +95,7 @@ func (s *Server) doSocks4Bind(ctx context.Context, conn net.Conn, br *bufio.Read
 		peerIP = peerAddr.As4()
 	}
 	writeSocks4Reply(conn, socks4Granted, peerPort, peerIP)
-	s.relay(conn, br, peer)
+	s.relay(ctx, conn, br, peer)
 }
 
 func writeSocks4Reply(w io.Writer, code byte, port uint16, ip [4]byte) {

@@ -72,7 +72,7 @@ func (s *Server) serveSocks5(ctx context.Context, conn net.Conn, br *bufio.Reade
 		}
 		bindAddr, bindPort := localAddrParts(out)
 		writeSocks5Reply(conn, socks5RepSucceeded, bindAddr, bindPort)
-		s.relay(conn, br, out)
+		s.relay(ctx, conn, br, out)
 	case socks5CmdBind:
 		if !s.allowBind {
 			s.log.Warn("socks5 BIND denied by policy")
@@ -126,14 +126,14 @@ func (s *Server) doSocks5Bind(ctx context.Context, conn net.Conn, br *bufio.Read
 	}
 	writeSocks5Reply(conn, socks5RepSucceeded, bl.addr, bl.port)
 
-	peer, o := s.acceptBind(bl)
+	peer, o := s.acceptBind(ctx, bl)
 	if o != outcomeGranted {
 		writeSocks5Reply(conn, socks5ReplyCode(o), netip.IPv4Unspecified(), 0)
 		return
 	}
 	peerAddr, peerPort := remoteAddrParts(peer)
 	writeSocks5Reply(conn, socks5RepSucceeded, peerAddr, peerPort)
-	s.relay(conn, br, peer)
+	s.relay(ctx, conn, br, peer)
 }
 
 func socks5ReplyCode(o outcome) byte {
