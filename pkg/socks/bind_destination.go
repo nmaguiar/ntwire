@@ -189,5 +189,5 @@ func (s *Server) serveDestinationOffer(ctx context.Context, in net.Conn, br *buf
 	}
 	Reply(in, socks5RepSucceeded)
 	_ = in.SetDeadline(time.Time{})
-	s.relay(in, br, out)
+	s.relay(ctx, in, br, out)
 }

@@ -148,6 +148,11 @@ func New(cfg Config) (*Server, error) {
 // before returning.
 func (s *Server) ServeConn(ctx context.Context, conn net.Conn) {
 	defer conn.Close()
+	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	defer stop()
+	if ctx.Err() != nil {
+		return
+	}
 	br := bufio.NewReaderSize(conn, 4096)
 	ver, err := br.ReadByte()
 	if err != nil {
@@ -301,8 +306,10 @@ func (s *Server) startBind() (*bindListener, outcome) {
 // acceptBind waits for the single peer connection a BIND command relays,
 // bounded by s.bindTimeout, and always closes the listener before
 // returning -- matching upstream's one-shot ServerSocket.accept().
-func (s *Server) acceptBind(bl *bindListener) (net.Conn, outcome) {
+func (s *Server) acceptBind(ctx context.Context, bl *bindListener) (net.Conn, outcome) {
 	defer bl.ln.Close()
+	stop := context.AfterFunc(ctx, func() { _ = bl.ln.Close() })
+	defer stop()
 	if tl, ok := bl.ln.(*net.TCPListener); ok {
 		_ = tl.SetDeadline(time.Now().Add(s.bindTimeout))
 	}
@@ -337,33 +344,28 @@ func (s *Server) logDecision(allowed bool, hostname string, ip netip.Addr, port 
 	}
 }
 
-// relay proxies bytes bidirectionally between the client (read via
-// clientReader, written via client) and target. Unlike a plain "copy one
-// direction in a goroutine, block on the other" loop, each direction
-// half-closes (or, failing that, fully closes) its destination as soon as
-// its source reaches EOF, propagating the hangup instead of leaving the
-// other, still-blocked io.Copy waiting on a peer that will never speak
-// again -- otherwise a client that stops sending (with no more data
-// in-flight from the destination either) leaks the relay forever.
-func (s *Server) relay(client net.Conn, clientReader io.Reader, target net.Conn) {
+// relay preserves a clean half-close so the peer can finish its response.
+// A failed copy or unsupported half-close must unblock both directions.
+func (s *Server) relay(ctx context.Context, client net.Conn, clientReader io.Reader, target net.Conn) {
 	defer target.Close()
-	defer client.Close()
+	// ServeConn closes the client on cancellation. A blocked target write
+	// or read also needs to be interrupted independently.
+	stop := context.AfterFunc(ctx, func() { _ = target.Close() })
+	defer stop()
+	copyStream := func(dst net.Conn, src io.Reader) {
+		if _, err := io.Copy(dst, src); err == nil {
+			if cw, ok := dst.(interface{ CloseWrite() error }); ok && cw.CloseWrite() == nil {
+				return
+			}
+		}
+		_ = client.Close()
+		_ = target.Close()
+	}
 	done := make(chan struct{})
 	go func() {
-		io.Copy(target, clientReader)
-		closeWrite(target)
-		close(done)
+		defer close(done)
+		copyStream(target, clientReader)
 	}()
-	io.Copy(client, target)
-	closeWrite(client)
+	copyStream(client, target)
 	<-done
-}
-
-func closeWrite(c net.Conn) {
-	if cw, ok := c.(interface{ CloseWrite() error }); ok {
-		if cw.CloseWrite() == nil {
-			return
-		}
-	}
-	_ = c.Close()
 }
