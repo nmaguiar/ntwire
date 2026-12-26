@@ -1,5 +1,98 @@
 # Server configuration reference
 
+## Quick configuration
+
+Run `ntwire-server init` in a private directory. Use `-config PATH` for a new
+file in an existing directory (default `ntwire.yaml`). Press Enter for a
+suggestion or type `/cancel` to stop. EOF also cancels. The wizard checks
+the YAML with the normal loader before saving. Keep the generated files
+together at their original paths. Key references are absolute.
+
+### Reusing an existing setup
+
+Interactive setup looks beside the output YAML for `id_ed25519.pub` and,
+in relay modes, `relay_id_ed25519` or the previously generated
+`<config>.relay/id`. Use a trusted directory. Check the displayed SSH
+fingerprint before granting access. Use `-ssh-key` or `-identity` to choose
+other files, or `-identity generate` for a new relay key pair.
+
+If `ntwire-relay.yaml` is alongside the output, the server wizard matches
+the identity's public key against its registrations. A unique match fills
+in the domain, tenant and native UDP port when applicable. Multiple matches
+require a tenant choice. Use `-relay-config PATH` for a different file.
+The wizard still needs the trusted relay TLS fingerprint or explicit `pki`.
+A remote relay needs no local YAML copy. Enter the domain and tenant when
+prompted.
+
+Running `init` again with only an optional `-config PATH` validates the
+existing file and shows the check and start commands. Setup flags and batch
+mode continue to reject existing output files.
+
+### Automation
+
+For automation add `-non-interactive`. To reuse a relay registration in
+batch mode, supply both `-relay-config PATH` and `-identity PATH`. Missing required values fail without
+reading stdin. For example, after copying the client's public key to the server,
+run the following commands.
+
+```sh
+ntwire-server init -non-interactive -endpoint vpn.example.com:8443 \
+  -ssh-key id_ed25519.pub -target 127.0.0.1:8080,web,10080,18080 \
+  -target socks:10.20.0.0/16 -target socks5://proxy.internal:1080
+ntwire-server -check-config -config ntwire.yaml
+ntwire-server -config ntwire.yaml
+```
+
+From the client run `ntwire connect -i id_ed25519 https://vpn.example.com:8443`.
+The first target is available at `127.0.0.1:18080`.
+
+* `-mode direct` uses the port in `-endpoint host:port` for the HTTPS
+  listener (UDP for native WireGuard). The hostname goes into the connection
+  instructions. Forward that port to this machine. SSH and OIDC work over
+  HTTPS/WebSocket without advertising a public UDP endpoint.
+* `-mode relay` uses [an outbound registration](RELAY.md#quick-setup).
+  `-mode both` adds `-endpoint` and enables `relay.direct_clients`.
+  Neither relay mode sets `network.advertised_endpoint`.
+* Repeat `-target destination[,name,virtual,local,grant]`. Empty fields use
+  suggestions. Names are lowercase DNS labels. Virtual ports and local ports
+  must each be unique. Use a TCP `host:port`, `socks:CIDR` for an embedded
+  proxy limited to one network, or `socks5://host:port` for transparent
+  forwarding to an external SOCKS proxy. The external proxy controls its
+  destination policy. Supply no credentials in URLs.
+* `-allow` sets the default grant. Override it per target, or use `none`
+  to leave a target inaccessible. SSH defaults to `key`, the fingerprint of
+  the single public key copied into a new authorized keys directory.
+  The wizard never adds wildcard grants.
+
+### Other authentication methods
+
+For [OIDC](OIDC-SETUP.md), supply a public client ID and an exact verified
+email for each grant. Keep client secrets off the command line and server.
+
+```sh
+ntwire-server init -non-interactive -config oidc.yaml -endpoint vpn.example.com:8443 \
+  -auth oidc -issuer https://login.example.com/realms/team -client-id ntwire \
+  -allow user@example.com -target db.internal:5432
+ntwire connect --sso --provider sso https://vpn.example.com:8443
+```
+
+For [native WireGuard](NATIVE-WIREGUARD.md), the wizard generates a persistent
+server key, one client, and a unique PSK. It grants the client (`peer`) only
+the selected tunnels. Skip the local port field. The client accesses the
+virtual port directly on `100.64.0.1`.
+
+```sh
+ntwire-server init -non-interactive -config vpn.yaml -auth wireguard \
+  -endpoint vpn.example.com:51820 -target db.internal:5432,db,15432
+ntwire-server -config vpn.yaml
+```
+
+Transfer `vpn.yaml.direct.conf` privately to the client and import it in
+WireGuard. For relay deployments use `-relay-udp` matching the registration
+(default 51821) and import `vpn.yaml.relay.conf`. Combined mode writes both
+profiles for the same peer. Activate just one at a time. Remove the server's
+copies of the client profiles after transfer. Keep the server key and PSK.
+
 ## Client proxy settings
 
 The `ntwire` client uses `HTTPS_PROXY`/`HTTP_PROXY` and `NO_PROXY` environment variables by default

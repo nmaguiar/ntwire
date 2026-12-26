@@ -109,6 +109,24 @@ func ClientCommand() Command {
 // ServerCommand builds the completion Command specification for ntwire-server.
 func ServerCommand() Command {
 	subcmds := []Command{
+		{Name: "init", Summary: "create a minimal configuration", Flags: []Flag{
+			{Name: "config", Usage: "new YAML file", TakesValue: true, IsFilePath: true},
+			{Name: "non-interactive", Usage: "use flags and defaults"},
+			{Name: "mode", Usage: "mode", TakesValue: true, Choices: []string{"direct", "relay", "both"}},
+			{Name: "endpoint", Usage: "endpoint", TakesValue: true},
+			{Name: "domain", Usage: "domain", TakesValue: true},
+			{Name: "tenant", Usage: "tenant", TakesValue: true},
+			{Name: "fingerprint", Usage: "relay TLS pin or pki", TakesValue: true},
+			{Name: "identity", Usage: "server relay private key file", TakesValue: true, IsFilePath: true},
+			{Name: "relay-config", Usage: "local relay YAML", TakesValue: true, IsFilePath: true},
+			{Name: "relay-udp", Usage: "native relay UDP port", TakesValue: true},
+			{Name: "auth", Usage: "auth", TakesValue: true, Choices: []string{"ssh", "oidc", "wireguard"}},
+			{Name: "ssh-key", Usage: "client public key file", TakesValue: true, IsFilePath: true},
+			{Name: "issuer", Usage: "issuer", TakesValue: true},
+			{Name: "client-id", Usage: "client-id", TakesValue: true},
+			{Name: "allow", Usage: "default target grant", TakesValue: true},
+			{Name: "target", Usage: "target with optional name, ports and grant (repeatable)", TakesValue: true},
+		}},
 		{
 			Name:    "portal",
 			Summary: "portal template inspection, prompt generation, validation, and rendering",
@@ -183,6 +201,12 @@ func ServerCommand() Command {
 // RelayCommand builds the completion Command specification for ntwire-relay.
 func RelayCommand() Command {
 	subcmds := []Command{
+		{Name: "init", Summary: "create a minimal configuration", Flags: []Flag{
+			{Name: "config", Usage: "new YAML file", TakesValue: true, IsFilePath: true},
+			{Name: "non-interactive", Usage: "use flags and defaults"},
+			{Name: "domain", Usage: "domain", TakesValue: true},
+			{Name: "registration", Usage: "tenant[:port]=identity.pub (repeatable)", TakesValue: true},
+		}},
 		{
 			Name:       "completion",
 			Summary:    "generate shell completion script",

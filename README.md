@@ -55,6 +55,31 @@ The [Daily Security Reports](.github/workflows/security-reports.yml) workflow bu
 
 ## Quick start
 
+### Interactive setup
+
+With the binaries on your PATH, run `ntwire keygen -o id_ed25519` on the
+client. Copy only `id_ed25519.pub` to the server. In a private, writable
+directory on the server, run the following command.
+
+```sh
+ntwire-server init
+```
+
+Accept **direct** and **ssh**, enter the reachable address (for example
+`vpn.example.com:8443`), then give a target such as `127.0.0.1:8080`.
+Press Enter to accept the suggested name, ports and access for that key.
+Run the printed server command, then the client command on the client.
+Verify the server fingerprint before accepting it.
+
+For a server behind NAT, [set up the relay](docs/RELAY.md#quick-setup)
+with `ntwire-relay init` first. Both wizards support `-h`, `/cancel` and
+[non-interactive generation](docs/CONFIGURATION.md#quick-configuration).
+They reuse standard key files in the configuration directory and show
+the selected identities. Rerunning either wizard without setup flags checks
+the existing configuration and leaves it unchanged.
+
+### Build and configure manually
+
 Requirements: Go 1.26 or later.
 
 ```sh

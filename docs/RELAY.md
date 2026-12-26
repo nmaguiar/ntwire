@@ -6,6 +6,60 @@ type: guide
 
 # Relay mode (NAT traversal)
 
+## Quick setup
+
+1. On each server run `ntwire-server -generate-relay-key relay_id_ed25519`.
+   Keep the private file on that server. Copy only the matching `.pub`
+   to the relay, using distinct filenames for different servers.
+2. Point the relay domain and its wildcard subdomain at the relay. Allow
+   TCP 443 for clients and TCP 8444 for servers. Run `ntwire-relay init`,
+   enter the domain, then give each tenant a unique lowercase DNS label
+   and its public key file. The first registration automatically uses a valid
+   `relay_id_ed25519.pub` beside the output YAML and displays its fingerprint.
+   Use `-registration home=other.pub` to select a different key. Additional
+   tenants each prompt for a key file. Leave native UDP off unless needed.
+3. Start `ntwire-relay -config ntwire-relay.yaml`. Send its startup
+   `tls_fingerprint` to each server operator through a trusted channel.
+4. On the server run the printed `ntwire-server init` command, enter the
+   relay fingerprint and configure client authentication and targets.
+   Start the server and verify the **server** fingerprint on the client.
+
+If `ntwire-relay.yaml` already exists, a plain `ntwire-relay init` checks
+it and prints the startup commands without repeating enrollment. See
+[reusing an existing setup](CONFIGURATION.md#reusing-an-existing-setup)
+for server-side registration matching.
+
+For automation the following example registers two servers. The second
+also requires UDP 51822 on the relay for native WireGuard.
+
+```sh
+ntwire-relay init -non-interactive -domain relay.example.com \
+  -registration home=home.pub -registration lab:51822=lab.pub
+ntwire-relay -check-config -config ntwire-relay.yaml
+ntwire-relay -config ntwire-relay.yaml
+```
+
+On the home server set `RELAY_PIN` to the verified SHA256 fingerprint.
+The SSH client's public key is independent of the relay identity.
+
+```sh
+ntwire-server init -non-interactive -mode relay -domain relay.example.com \
+  -tenant home -identity relay_id_ed25519 -fingerprint "$RELAY_PIN" \
+  -ssh-key id_ed25519.pub -target 127.0.0.1:8080
+ntwire-server -config ntwire.yaml
+```
+
+On the client run `ntwire connect -i id_ed25519 https://home.relay.example.com`.
+For simultaneous direct access, use `-mode both -endpoint vpn.example.com:8443`
+in place of `-mode relay`. For a relay with a CA-trusted agent certificate,
+`-fingerprint pki` selects normal certificate verification. Omitting
+`-identity` in batch mode generates a new pair. Register its public key
+on the relay before starting that server.
+
+Both commands support `-config` for a new path and `-h` for all setup flags.
+They retain the default TLS, post-quantum, transport and limit settings.
+See [server setup](CONFIGURATION.md#quick-configuration) for grants and profiles.
+
 ## Kubernetes Service discovery
 
 `ntwire-relay` can optionally discover tenant origins from Kubernetes

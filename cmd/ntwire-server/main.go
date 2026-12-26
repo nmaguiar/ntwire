@@ -21,6 +21,8 @@ import (
 	"github.com/nmaguiar/ntwire/pkg/logging"
 	"github.com/nmaguiar/ntwire/pkg/pac"
 	"github.com/nmaguiar/ntwire/pkg/protocol"
+	"github.com/nmaguiar/ntwire/pkg/quickconfig"
+	"github.com/nmaguiar/ntwire/pkg/quickconfig/serverinit"
 	"github.com/nmaguiar/ntwire/pkg/server"
 	"github.com/nmaguiar/ntwire/pkg/sshkey"
 	"github.com/nmaguiar/ntwire/pkg/tcptune"
@@ -29,6 +31,9 @@ import (
 )
 
 func main() {
+	if quickconfig.Dispatch(os.Args[1:], serverinit.Run) {
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "completion" {
 		runCompletion(os.Args[2:], ui.New(os.Stdout, os.Stderr, false))
 		return
@@ -44,27 +49,6 @@ func main() {
 		runPortal(os.Args[2:], ui.New(os.Stdout, os.Stderr, false))
 		return
 	}
-	if len(os.Args) > 1 && os.Args[1] == "help" {
-		if len(os.Args) > 2 {
-			switch os.Args[2] {
-			case "portal":
-				runPortal([]string{"-h"}, ui.New(os.Stdout, os.Stderr, false))
-			case "list":
-				runList([]string{"-h"}, ui.New(os.Stdout, os.Stderr, false))
-			case "clients":
-				runClients([]string{"-h"}, ui.New(os.Stdout, os.Stderr, false))
-			case "completion":
-				runCompletion([]string{"-h"}, ui.New(os.Stdout, os.Stderr, false))
-			default:
-				flag.Usage()
-				os.Exit(2)
-			}
-			return
-		}
-		flag.Usage()
-		return
-	}
-
 	config := flag.String("config", "ntwire.yaml", "server configuration file")
 	acceleration := flag.String("acceleration", "", "override acceleration.mode: auto, off, or required")
 	listFlag := flag.Bool("list", false, "list configured server tunnels and proxy PAC endpoints and exit")
@@ -96,6 +80,7 @@ func main() {
 			Tool:    "ntwire-server",
 			Tagline: "ntwire tunnel server",
 			Commands: []ui.Command{
+				{Name: "init", Summary: "create a minimal configuration interactively or from flags"},
 				{Name: "portal", Summary: "portal template inspection, prompt generation, validation, and rendering"},
 				{Name: "list", Summary: "show configured server tunnels and proxy PAC endpoints"},
 				{Name: "clients", Summary: "show live sessions and native WireGuard peers"},
@@ -103,6 +88,7 @@ func main() {
 			},
 			Flags: ui.FlagsOf(flag.CommandLine),
 			Examples: []string{
+				"ntwire-server init",
 				"ntwire-server -config ntwire.yaml",
 				"ntwire-server portal -h",
 				"ntwire-server portal describe",
@@ -126,6 +112,27 @@ func main() {
 			},
 		}.Fprint(os.Stderr, ui.New(os.Stdout, os.Stderr, false))
 	}
+	if len(os.Args) > 1 && os.Args[1] == "help" {
+		if len(os.Args) > 2 {
+			switch os.Args[2] {
+			case "portal":
+				runPortal([]string{"-h"}, ui.New(os.Stdout, os.Stderr, false))
+			case "list":
+				runList([]string{"-h"}, ui.New(os.Stdout, os.Stderr, false))
+			case "clients":
+				runClients([]string{"-h"}, ui.New(os.Stdout, os.Stderr, false))
+			case "completion":
+				runCompletion([]string{"-h"}, ui.New(os.Stdout, os.Stderr, false))
+			default:
+				flag.Usage()
+				os.Exit(2)
+			}
+			return
+		}
+		flag.Usage()
+		return
+	}
+
 	flag.Parse()
 	var accelerationOverride server.AccelerationConfig
 	if err := accelerationOverride.OverrideMode(*acceleration); err != nil {
