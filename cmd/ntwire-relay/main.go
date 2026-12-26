@@ -13,24 +13,20 @@ import (
 	"github.com/nmaguiar/ntwire/pkg/buildinfo"
 	"github.com/nmaguiar/ntwire/pkg/completion"
 	"github.com/nmaguiar/ntwire/pkg/logging"
+	"github.com/nmaguiar/ntwire/pkg/quickconfig"
+	"github.com/nmaguiar/ntwire/pkg/quickconfig/relayinit"
 	"github.com/nmaguiar/ntwire/pkg/relay"
 	"github.com/nmaguiar/ntwire/pkg/ui"
 )
 
 func main() {
+	if quickconfig.Dispatch(os.Args[1:], relayinit.Run) {
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "completion" {
 		runCompletion(os.Args[2:], ui.New(os.Stdout, os.Stderr, false))
 		return
 	}
-	if len(os.Args) > 1 && os.Args[1] == "help" {
-		if len(os.Args) > 2 && os.Args[2] == "completion" {
-			runCompletion([]string{"-h"}, ui.New(os.Stdout, os.Stderr, false))
-			return
-		}
-		flag.Usage()
-		return
-	}
-
 	config := flag.String("config", "ntwire-relay.yaml", "relay configuration file")
 	printSampleConfig := flag.Bool("print-sample-config", false, "print a fully commented sample YAML configuration and exit")
 	printConfigGuide := flag.Bool("print-config-guide", false, "print the self-contained Markdown configuration guide and exit")
@@ -47,10 +43,12 @@ func main() {
 			Tool:    "ntwire-relay",
 			Tagline: "NAT-traversal relay for ntwire-server",
 			Commands: []ui.Command{
+				{Name: "init", Summary: "create a minimal configuration interactively or from flags"},
 				{Name: "completion", Summary: "generate shell completion script"},
 			},
 			Flags: ui.FlagsOf(flag.CommandLine),
 			Examples: []string{
+				"ntwire-relay init",
 				"ntwire-relay -config ntwire-relay.yaml",
 				"ntwire-relay -print-sample-config > ntwire-relay.yaml",
 				"ntwire-relay -print-config-guide > docs/relay-config-guide.md",
@@ -62,6 +60,15 @@ func main() {
 			},
 		}.Fprint(os.Stderr, ui.New(os.Stdout, os.Stderr, false))
 	}
+	if len(os.Args) > 1 && os.Args[1] == "help" {
+		if len(os.Args) > 2 && os.Args[2] == "completion" {
+			runCompletion([]string{"-h"}, ui.New(os.Stdout, os.Stderr, false))
+			return
+		}
+		flag.Usage()
+		return
+	}
+
 	flag.Parse()
 	if *printVersion {
 		fmt.Println(buildinfo.String())
