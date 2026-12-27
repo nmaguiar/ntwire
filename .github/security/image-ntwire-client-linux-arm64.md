@@ -1,8 +1,8 @@
 # image-ntwire-client-linux-arm64 — linux/arm64
 
-- Scanned: 2026-12-25 09:31 UTC
-- Source commit: `4ff3d14674318fee401ac9d97c2b4cb259425605`
-- Artifact: `sha256:9ceb49258e69aee05476fc2f0aa3cccca3d6b6caecc34eca989c8ed526c85a68`
+- Scanned: 2026-12-27 09:27 UTC
+- Source commit: `4fb5c3b4231fb612807031f58b809c4f0c34571d`
+- Artifact: `sha256:bd4abd86822dba14175b6b71aa7dc578d29d94427591ea2a2dd3765a7a684bc0`
 - Scanner: Trivy
 
 CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
@@ -22,9 +22,9 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
   "Trivy": {
     "Version": "0.76.1"
   },
-  "ReportID": "01a2ac8a-2f08-7bf1-bcb7-fc0b60ef5afc",
-  "CreatedAt": "2026-12-25T09:31:06.888784766Z",
-  "ArtifactID": "sha256:d6c1b293179916394494efba7990a1d1c07e3f678b7eaacd2706c50f289849d5",
+  "ReportID": "01a2b6d3-9542-7c19-b341-9c392b712c6c",
+  "CreatedAt": "2026-12-27T09:27:29.346794481Z",
+  "ArtifactID": "sha256:e635cc8aa3812da8f99032d4301f19f6673f7ed69cb6cf95d11f1325d6cc6283",
   "ArtifactName": "/work/image.tar",
   "ArtifactType": "container_image",
   "Metadata": {
@@ -33,7 +33,7 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
       "Family": "debian",
       "Name": "12.15"
     },
-    "ImageID": "sha256:9ceb49258e69aee05476fc2f0aa3cccca3d6b6caecc34eca989c8ed526c85a68",
+    "ImageID": "sha256:bd4abd86822dba14175b6b71aa7dc578d29d94427591ea2a2dd3765a7a684bc0",
     "DiffIDs": [
       "sha256:6fc9269a8b4d61cdd276e80d170e4caa1566efc1b9f42442fdad4f69836b3c4f",
       "sha256:8fa10c0194df9b7c054c90dbe482585f768a54428fc90a5b78a0066a123b1bba",
@@ -47,10 +47,10 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
       "sha256:ad51d0769d16ba578106a177987dfe3d2e02c1668c852b795b2f6b024068242a",
       "sha256:6e7fbcf090d09b73a4aa85f9dce690d0ace73877c150b7c56955487b6e7a822a",
       "sha256:5904c32f457c96a16c8c68f5ccdf518c8138cd9e5971de9ce6d564fc481af222",
-      "sha256:59a74d00013cfac9f74dd8d6534bb1d09ab712b9d8f91d2f7fcf2e177d18a872",
-      "sha256:20ffb6c12192e8955814ef4232567168d1dbe15ff0dcf1de386047e50dca93c0",
-      "sha256:b170c20c024b95a0b6186850636534397added89d1f5e834661fba823f047cea",
-      "sha256:9908df95bbf82ee6a61f07b1cb32eb39326b558a2dbd82dfc4e02a8cea066188"
+      "sha256:d135d6ca958c9ed01f0d1a5203cd08001395d4e8a65fe7ee5b3a08a255985376",
+      "sha256:5a1997f841334a96abdb929981920d5e77a59a60af130f4aaafbdf47bc58b66d",
+      "sha256:3c5e66e2b842eac5aec38ca1acf58c452df665ed0377e2decd619f5de66bfe24",
+      "sha256:83da193031ff865362a150b57d28135297ee9877242e3e48bf6f419220eba70f"
     ],
     "RepoTags": [
       "ntwire-security/ntwire-client:arm64"
@@ -58,7 +58,7 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
     "Reference": "ntwire-security/ntwire-client:arm64",
     "ImageConfig": {
       "architecture": "arm64",
-      "created": "2026-12-25T09:30:57.916307563Z",
+      "created": "2026-12-27T09:27:19.768084927Z",
       "history": [
         {
           "created": "1970-01-01T00:00:00Z",
@@ -109,51 +109,51 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
           "created_by": "bazel build //common:cacerts_debian12_arm64_tar"
         },
         {
-          "created": "2026-12-25T09:30:57.792664064Z",
+          "created": "2026-12-27T09:27:19.653414367Z",
           "created_by": "COPY /src/LICENSE-QUIC-GO /usr/share/licenses/ntwire/LICENSE-QUIC-GO # buildkit",
           "comment": "buildkit.dockerfile.v0"
         },
         {
-          "created": "2026-12-25T09:30:57.802810283Z",
+          "created": "2026-12-27T09:27:19.662115325Z",
           "created_by": "COPY /src/LICENSE-QPACK /usr/share/licenses/ntwire/LICENSE-QPACK # buildkit",
           "comment": "buildkit.dockerfile.v0"
         },
         {
-          "created": "2026-12-25T09:30:57.896643571Z",
+          "created": "2026-12-27T09:27:19.753426096Z",
           "created_by": "ENV HOME=/home/nonroot",
           "comment": "buildkit.dockerfile.v0",
           "empty_layer": true
         },
         {
-          "created": "2026-12-25T09:30:57.896643571Z",
+          "created": "2026-12-27T09:27:19.753426096Z",
           "created_by": "COPY /out/ntwire /ntwire # buildkit",
           "comment": "buildkit.dockerfile.v0"
         },
         {
-          "created": "2026-12-25T09:30:57.916307563Z",
+          "created": "2026-12-27T09:27:19.768084927Z",
           "created_by": "COPY --chown=nonroot:nonroot /out/state /home/nonroot/.ntwire # buildkit",
           "comment": "buildkit.dockerfile.v0"
         },
         {
-          "created": "2026-12-25T09:30:57.916307563Z",
+          "created": "2026-12-27T09:27:19.768084927Z",
           "created_by": "USER nonroot:nonroot",
           "comment": "buildkit.dockerfile.v0",
           "empty_layer": true
         },
         {
-          "created": "2026-12-25T09:30:57.916307563Z",
+          "created": "2026-12-27T09:27:19.768084927Z",
           "created_by": "VOLUME [/home/nonroot/.ntwire]",
           "comment": "buildkit.dockerfile.v0",
           "empty_layer": true
         },
         {
-          "created": "2026-12-25T09:30:57.916307563Z",
+          "created": "2026-12-27T09:27:19.768084927Z",
           "created_by": "ENV NTWIRE_LOG_FORMAT=json",
           "comment": "buildkit.dockerfile.v0",
           "empty_layer": true
         },
         {
-          "created": "2026-12-25T09:30:57.916307563Z",
+          "created": "2026-12-27T09:27:19.768084927Z",
           "created_by": "ENTRYPOINT [\"/ntwire\"]",
           "comment": "buildkit.dockerfile.v0",
           "empty_layer": true
@@ -175,10 +175,10 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
           "sha256:ad51d0769d16ba578106a177987dfe3d2e02c1668c852b795b2f6b024068242a",
           "sha256:6e7fbcf090d09b73a4aa85f9dce690d0ace73877c150b7c56955487b6e7a822a",
           "sha256:5904c32f457c96a16c8c68f5ccdf518c8138cd9e5971de9ce6d564fc481af222",
-          "sha256:59a74d00013cfac9f74dd8d6534bb1d09ab712b9d8f91d2f7fcf2e177d18a872",
-          "sha256:20ffb6c12192e8955814ef4232567168d1dbe15ff0dcf1de386047e50dca93c0",
-          "sha256:b170c20c024b95a0b6186850636534397added89d1f5e834661fba823f047cea",
-          "sha256:9908df95bbf82ee6a61f07b1cb32eb39326b558a2dbd82dfc4e02a8cea066188"
+          "sha256:d135d6ca958c9ed01f0d1a5203cd08001395d4e8a65fe7ee5b3a08a255985376",
+          "sha256:5a1997f841334a96abdb929981920d5e77a59a60af130f4aaafbdf47bc58b66d",
+          "sha256:3c5e66e2b842eac5aec38ca1acf58c452df665ed0377e2decd619f5de66bfe24",
+          "sha256:83da193031ff865362a150b57d28135297ee9877242e3e48bf6f419220eba70f"
         ]
       },
       "config": {
@@ -249,19 +249,19 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
       },
       {
         "Size": 5120,
-        "DiffID": "sha256:59a74d00013cfac9f74dd8d6534bb1d09ab712b9d8f91d2f7fcf2e177d18a872"
+        "DiffID": "sha256:d135d6ca958c9ed01f0d1a5203cd08001395d4e8a65fe7ee5b3a08a255985376"
       },
       {
         "Size": 5120,
-        "DiffID": "sha256:20ffb6c12192e8955814ef4232567168d1dbe15ff0dcf1de386047e50dca93c0"
+        "DiffID": "sha256:5a1997f841334a96abdb929981920d5e77a59a60af130f4aaafbdf47bc58b66d"
       },
       {
         "Size": 24119296,
-        "DiffID": "sha256:b170c20c024b95a0b6186850636534397added89d1f5e834661fba823f047cea"
+        "DiffID": "sha256:3c5e66e2b842eac5aec38ca1acf58c452df665ed0377e2decd619f5de66bfe24"
       },
       {
         "Size": 2560,
-        "DiffID": "sha256:9908df95bbf82ee6a61f07b1cb32eb39326b558a2dbd82dfc4e02a8cea066188"
+        "DiffID": "sha256:83da193031ff865362a150b57d28135297ee9877242e3e48bf6f419220eba70f"
       }
     ]
   },
@@ -1529,7 +1529,7 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
             "Name": "Debian Security Tracker",
             "URL": "https://salsa.debian.org/security-tracker-team/security-tracker"
           },
-          "Fingerprint": "sha256:21c67465bfa20f0b9b8799ddc697abd3f81264ec656faf5586fdd60504682254",
+          "Fingerprint": "sha256:852e9c377a3dee65f1be6f6bfcf0c7915410d43a6889a5d1a0600aa0343d7f9f",
           "Title": "ca-certificates - security update",
           "Description": "Description Not Available",
           "Severity": "UNKNOWN"
@@ -1556,7 +1556,7 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
             "Name": "Debian Security Tracker",
             "URL": "https://salsa.debian.org/security-tracker-team/security-tracker"
           },
-          "Fingerprint": "sha256:ef24e61f813b5580b0683dc9db5cab0fe9aede8126a765f30fed99d986f500bd",
+          "Fingerprint": "sha256:89cd02a04e33b45b93511db6980d8c4c06fba3623a1412fcd828baa71234ef0f",
           "Title": "tzdata - new timezone database",
           "Description": "Description Not Available",
           "Severity": "UNKNOWN"
@@ -1583,7 +1583,7 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
             "Name": "Debian Security Tracker",
             "URL": "https://salsa.debian.org/security-tracker-team/security-tracker"
           },
-          "Fingerprint": "sha256:4c2ef097987354818dd21e53556081ffa649879697dfe61a8f95c27ab39ce4d8",
+          "Fingerprint": "sha256:6eacc71f8900042aca0c27550b6cb83a6ec5a6d5e80868adabf1582de94e9dcc",
           "Title": "tzdata - new timezone database",
           "Description": "Description Not Available",
           "Severity": "UNKNOWN"
@@ -1610,7 +1610,7 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
             "Name": "Debian Security Tracker",
             "URL": "https://salsa.debian.org/security-tracker-team/security-tracker"
           },
-          "Fingerprint": "sha256:e9dcc2306910a21e1c880cad83054988cb3e9462cb5955eee823a5be8d2d19c5",
+          "Fingerprint": "sha256:5971cfaf5df70c27df8101740ce661071b230deb962b1c5b82c05de1e0021cd1",
           "Title": "tzdata - new timezone database",
           "Description": "Description Not Available",
           "Severity": "UNKNOWN"
@@ -1623,13 +1623,13 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
       "Type": "gobinary",
       "Packages": [
         {
-          "ID": "github.com/nmaguiar/ntwire@v0.0.0-20261224092520-4ff3d1467431",
+          "ID": "github.com/nmaguiar/ntwire@v0.0.0-20261226090728-4fb5c3b4231f",
           "Name": "github.com/nmaguiar/ntwire",
           "Identifier": {
-            "PURL": "pkg:golang/github.com/nmaguiar/ntwire@v0.0.0-20261224092520-4ff3d1467431",
-            "UID": "8c09057f102a5ea9"
+            "PURL": "pkg:golang/github.com/nmaguiar/ntwire@v0.0.0-20261226090728-4fb5c3b4231f",
+            "UID": "ec67243d43e74372"
           },
-          "Version": "v0.0.0-20261224092520-4ff3d1467431",
+          "Version": "v0.0.0-20261226090728-4fb5c3b4231f",
           "Relationship": "root",
           "DependsOn": [
             "github.com/cilium/ebpf@v0.22.0",
@@ -1666,7 +1666,7 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
             "stdlib@v1.27.5"
           ],
           "Layer": {
-            "DiffID": "sha256:b170c20c024b95a0b6186850636534397added89d1f5e834661fba823f047cea"
+            "DiffID": "sha256:3c5e66e2b842eac5aec38ca1acf58c452df665ed0377e2decd619f5de66bfe24"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -1680,7 +1680,7 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
           "Version": "v1.27.5",
           "Relationship": "direct",
           "Layer": {
-            "DiffID": "sha256:b170c20c024b95a0b6186850636534397added89d1f5e834661fba823f047cea"
+            "DiffID": "sha256:3c5e66e2b842eac5aec38ca1acf58c452df665ed0377e2decd619f5de66bfe24"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -1693,7 +1693,7 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
           },
           "Version": "v0.22.0",
           "Layer": {
-            "DiffID": "sha256:b170c20c024b95a0b6186850636534397added89d1f5e834661fba823f047cea"
+            "DiffID": "sha256:3c5e66e2b842eac5aec38ca1acf58c452df665ed0377e2decd619f5de66bfe24"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -1706,7 +1706,7 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
           },
           "Version": "v1.8.15",
           "Layer": {
-            "DiffID": "sha256:b170c20c024b95a0b6186850636534397added89d1f5e834661fba823f047cea"
+            "DiffID": "sha256:3c5e66e2b842eac5aec38ca1acf58c452df665ed0377e2decd619f5de66bfe24"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -1719,7 +1719,7 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
           },
           "Version": "v3.21.0",
           "Layer": {
-            "DiffID": "sha256:b170c20c024b95a0b6186850636534397added89d1f5e834661fba823f047cea"
+            "DiffID": "sha256:3c5e66e2b842eac5aec38ca1acf58c452df665ed0377e2decd619f5de66bfe24"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -1732,7 +1732,7 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
           },
           "Version": "v1.10.1",
           "Layer": {
-            "DiffID": "sha256:b170c20c024b95a0b6186850636534397added89d1f5e834661fba823f047cea"
+            "DiffID": "sha256:3c5e66e2b842eac5aec38ca1acf58c452df665ed0377e2decd619f5de66bfe24"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -1745,7 +1745,7 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
           },
           "Version": "v4.1.9",
           "Layer": {
-            "DiffID": "sha256:b170c20c024b95a0b6186850636534397added89d1f5e834661fba823f047cea"
+            "DiffID": "sha256:3c5e66e2b842eac5aec38ca1acf58c452df665ed0377e2decd619f5de66bfe24"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -1758,7 +1758,7 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
           },
           "Version": "v5.2.4",
           "Layer": {
-            "DiffID": "sha256:b170c20c024b95a0b6186850636534397added89d1f5e834661fba823f047cea"
+            "DiffID": "sha256:3c5e66e2b842eac5aec38ca1acf58c452df665ed0377e2decd619f5de66bfe24"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -1771,7 +1771,7 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
           },
           "Version": "v1.1.3",
           "Layer": {
-            "DiffID": "sha256:b170c20c024b95a0b6186850636534397added89d1f5e834661fba823f047cea"
+            "DiffID": "sha256:3c5e66e2b842eac5aec38ca1acf58c452df665ed0377e2decd619f5de66bfe24"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -1784,7 +1784,7 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
           },
           "Version": "v0.3.0",
           "Layer": {
-            "DiffID": "sha256:b170c20c024b95a0b6186850636534397added89d1f5e834661fba823f047cea"
+            "DiffID": "sha256:3c5e66e2b842eac5aec38ca1acf58c452df665ed0377e2decd619f5de66bfe24"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -1797,7 +1797,7 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
           },
           "Version": "v1.0.5",
           "Layer": {
-            "DiffID": "sha256:b170c20c024b95a0b6186850636534397added89d1f5e834661fba823f047cea"
+            "DiffID": "sha256:3c5e66e2b842eac5aec38ca1acf58c452df665ed0377e2decd619f5de66bfe24"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -1810,7 +1810,7 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
           },
           "Version": "v1.3.2",
           "Layer": {
-            "DiffID": "sha256:b170c20c024b95a0b6186850636534397added89d1f5e834661fba823f047cea"
+            "DiffID": "sha256:3c5e66e2b842eac5aec38ca1acf58c452df665ed0377e2decd619f5de66bfe24"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -1823,7 +1823,7 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
           },
           "Version": "v1.7.3-0.20250113171957-fbb4dce95f42",
           "Layer": {
-            "DiffID": "sha256:b170c20c024b95a0b6186850636534397added89d1f5e834661fba823f047cea"
+            "DiffID": "sha256:3c5e66e2b842eac5aec38ca1acf58c452df665ed0377e2decd619f5de66bfe24"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -1836,7 +1836,7 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
           },
           "Version": "v0.5.1",
           "Layer": {
-            "DiffID": "sha256:b170c20c024b95a0b6186850636534397added89d1f5e834661fba823f047cea"
+            "DiffID": "sha256:3c5e66e2b842eac5aec38ca1acf58c452df665ed0377e2decd619f5de66bfe24"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -1849,7 +1849,7 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
           },
           "Version": "v0.6.0",
           "Layer": {
-            "DiffID": "sha256:b170c20c024b95a0b6186850636534397added89d1f5e834661fba823f047cea"
+            "DiffID": "sha256:3c5e66e2b842eac5aec38ca1acf58c452df665ed0377e2decd619f5de66bfe24"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -1862,7 +1862,7 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
           },
           "Version": "v0.66.0",
           "Layer": {
-            "DiffID": "sha256:b170c20c024b95a0b6186850636534397added89d1f5e834661fba823f047cea"
+            "DiffID": "sha256:3c5e66e2b842eac5aec38ca1acf58c452df665ed0377e2decd619f5de66bfe24"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -1875,7 +1875,7 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
           },
           "Version": "v0.0.0-20200617195104-da1b6568686e",
           "Layer": {
-            "DiffID": "sha256:b170c20c024b95a0b6186850636534397added89d1f5e834661fba823f047cea"
+            "DiffID": "sha256:3c5e66e2b842eac5aec38ca1acf58c452df665ed0377e2decd619f5de66bfe24"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -1888,7 +1888,7 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
           },
           "Version": "v1.3.1",
           "Layer": {
-            "DiffID": "sha256:b170c20c024b95a0b6186850636534397added89d1f5e834661fba823f047cea"
+            "DiffID": "sha256:3c5e66e2b842eac5aec38ca1acf58c452df665ed0377e2decd619f5de66bfe24"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -1901,7 +1901,7 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
           },
           "Version": "v0.0.5",
           "Layer": {
-            "DiffID": "sha256:b170c20c024b95a0b6186850636534397added89d1f5e834661fba823f047cea"
+            "DiffID": "sha256:3c5e66e2b842eac5aec38ca1acf58c452df665ed0377e2decd619f5de66bfe24"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -1914,7 +1914,7 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
           },
           "Version": "v0.0.0-20240726163527-a2c0da244d78",
           "Layer": {
-            "DiffID": "sha256:b170c20c024b95a0b6186850636534397added89d1f5e834661fba823f047cea"
+            "DiffID": "sha256:3c5e66e2b842eac5aec38ca1acf58c452df665ed0377e2decd619f5de66bfe24"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -1927,7 +1927,7 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
           },
           "Version": "v0.2.8",
           "Layer": {
-            "DiffID": "sha256:b170c20c024b95a0b6186850636534397added89d1f5e834661fba823f047cea"
+            "DiffID": "sha256:3c5e66e2b842eac5aec38ca1acf58c452df665ed0377e2decd619f5de66bfe24"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -1940,7 +1940,7 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
           },
           "Version": "v0.60.0",
           "Layer": {
-            "DiffID": "sha256:b170c20c024b95a0b6186850636534397added89d1f5e834661fba823f047cea"
+            "DiffID": "sha256:3c5e66e2b842eac5aec38ca1acf58c452df665ed0377e2decd619f5de66bfe24"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -1953,7 +1953,7 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
           },
           "Version": "v0.64.0",
           "Layer": {
-            "DiffID": "sha256:b170c20c024b95a0b6186850636534397added89d1f5e834661fba823f047cea"
+            "DiffID": "sha256:3c5e66e2b842eac5aec38ca1acf58c452df665ed0377e2decd619f5de66bfe24"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -1966,7 +1966,7 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
           },
           "Version": "v0.37.0",
           "Layer": {
-            "DiffID": "sha256:b170c20c024b95a0b6186850636534397added89d1f5e834661fba823f047cea"
+            "DiffID": "sha256:3c5e66e2b842eac5aec38ca1acf58c452df665ed0377e2decd619f5de66bfe24"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -1979,7 +1979,7 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
           },
           "Version": "v0.25.0",
           "Layer": {
-            "DiffID": "sha256:b170c20c024b95a0b6186850636534397added89d1f5e834661fba823f047cea"
+            "DiffID": "sha256:3c5e66e2b842eac5aec38ca1acf58c452df665ed0377e2decd619f5de66bfe24"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -1992,7 +1992,7 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
           },
           "Version": "v0.50.0",
           "Layer": {
-            "DiffID": "sha256:b170c20c024b95a0b6186850636534397added89d1f5e834661fba823f047cea"
+            "DiffID": "sha256:3c5e66e2b842eac5aec38ca1acf58c452df665ed0377e2decd619f5de66bfe24"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -2005,7 +2005,7 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
           },
           "Version": "v0.48.0",
           "Layer": {
-            "DiffID": "sha256:b170c20c024b95a0b6186850636534397added89d1f5e834661fba823f047cea"
+            "DiffID": "sha256:3c5e66e2b842eac5aec38ca1acf58c452df665ed0377e2decd619f5de66bfe24"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -2018,7 +2018,7 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
           },
           "Version": "v0.44.0",
           "Layer": {
-            "DiffID": "sha256:b170c20c024b95a0b6186850636534397added89d1f5e834661fba823f047cea"
+            "DiffID": "sha256:3c5e66e2b842eac5aec38ca1acf58c452df665ed0377e2decd619f5de66bfe24"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -2031,7 +2031,7 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
           },
           "Version": "v0.16.0",
           "Layer": {
-            "DiffID": "sha256:b170c20c024b95a0b6186850636534397added89d1f5e834661fba823f047cea"
+            "DiffID": "sha256:3c5e66e2b842eac5aec38ca1acf58c452df665ed0377e2decd619f5de66bfe24"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -2044,7 +2044,7 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
           },
           "Version": "v0.0.0-20261024220952-b3bc704ef0ee",
           "Layer": {
-            "DiffID": "sha256:b170c20c024b95a0b6186850636534397added89d1f5e834661fba823f047cea"
+            "DiffID": "sha256:3c5e66e2b842eac5aec38ca1acf58c452df665ed0377e2decd619f5de66bfe24"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -2057,7 +2057,7 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
           },
           "Version": "v0.0.0-20241231184526-a9ab2273dd10",
           "Layer": {
-            "DiffID": "sha256:b170c20c024b95a0b6186850636534397added89d1f5e834661fba823f047cea"
+            "DiffID": "sha256:3c5e66e2b842eac5aec38ca1acf58c452df665ed0377e2decd619f5de66bfe24"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -2070,7 +2070,7 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
           },
           "Version": "v3.0.1",
           "Layer": {
-            "DiffID": "sha256:b170c20c024b95a0b6186850636534397added89d1f5e834661fba823f047cea"
+            "DiffID": "sha256:3c5e66e2b842eac5aec38ca1acf58c452df665ed0377e2decd619f5de66bfe24"
           },
           "AnalyzedBy": "gobinary"
         },
@@ -2083,7 +2083,7 @@ CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 4
           },
           "Version": "v0.0.0-20250503011706-39ed1f5ac29c",
           "Layer": {
-            "DiffID": "sha256:b170c20c024b95a0b6186850636534397added89d1f5e834661fba823f047cea"
+            "DiffID": "sha256:3c5e66e2b842eac5aec38ca1acf58c452df665ed0377e2decd619f5de66bfe24"
           },
           "AnalyzedBy": "gobinary"
         }
