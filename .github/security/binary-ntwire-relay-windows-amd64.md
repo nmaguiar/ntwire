@@ -1,8 +1,8 @@
 # binary-ntwire-relay-windows-amd64 — windows/amd64
 
-- Scanned: 2026-12-26 09:05 UTC
-- Source commit: `b343b6b75519e87522a6ca7ad053a6c8b5bcff8e`
-- Artifact: `sha256:b9b95ef8056f921008697f789e83db9ed36d0723db6345279fa152a30c87b606`
+- Scanned: 2026-12-27 09:28 UTC
+- Source commit: `4fb5c3b4231fb612807031f58b809c4f0c34571d`
+- Artifact: `sha256:f3dfdc0b195cd0bf6557ae4357766b602dde18122c29506f80bd370785a55904`
 - Scanner: govulncheck (binary mode)
 
 CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 0
@@ -36,7 +36,7 @@ No vulnerabilities reported.
     "modules": [
       {
         "path": "github.com/nmaguiar/ntwire",
-        "version": "v0.0.0-20261226062759-b343b6b75519"
+        "version": "v0.0.0-20261226090728-4fb5c3b4231f"
       },
       {
         "path": "github.com/coder/websocket",
