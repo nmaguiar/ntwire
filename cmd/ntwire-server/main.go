@@ -69,6 +69,7 @@ func main() {
 	printWGQR := flag.Bool("print-wireguard-qr", false, "print sample official WireGuard client configuration as a QR code in text format and exit")
 	wireguardFormat := flag.String("wireguard-format", "all", "output format for -print-wireguard-config: conf, qr, or all")
 	wireguardPeer := flag.String("wireguard-peer", "", "peer name from native_wireguard.peers to use (default: first peer or sample)")
+	wireguardServerPublicKey := flag.String("wireguard-server-public-key", "", "server WireGuard public key to embed in the generated configuration when network.wireguard_private_key_file is not readable here; must match that file if it is")
 	wireguardClientKeyFile := flag.String("wireguard-client-key-file", "", "load the client private key for explicit WireGuard profile export from a file")
 	wireguardClientKey := flag.String("wireguard-client-key", "", "client WireGuard private key to embed in the generated configuration (default: generated sample key)")
 	logFormat := flag.String("log-format", "", "log output format: text or json (default: config file, then NTWIRE_LOG_FORMAT, then text)")
@@ -261,6 +262,7 @@ func main() {
 		printWireGuardConfigAndExit(c, *wireguardFormat, server.WireGuardClientOptions{
 			PeerName:         *wireguardPeer,
 			ClientPrivateKey: *wireguardClientKey,
+			ServerPublicKey:  strings.TrimSpace(*wireguardServerPublicKey),
 		}, u)
 	}
 
@@ -549,6 +551,75 @@ through ntwire-relay instead of directly.
 	os.Exit(0)
 }
 
+// warnWireGuardConfig warns on stderr, keeping stdout redirectable, when the
+// generated profile will not connect to this server, and explains how to
+// produce one that does.
+func warnWireGuardConfig(c server.Config, cfg *server.WireGuardClientConfig, u *ui.UI) {
+	if cfg.ServerPublicKeySample {
+		if cfg.ServerKeyError != nil {
+			u.Warn("The server public key in this profile is a sample: cannot use network.wireguard_private_key_file: %v", cfg.ServerKeyError)
+		} else {
+			u.Warn("The server public key in this profile is a sample: network.wireguard_private_key_file is not set.")
+		}
+	}
+	if cfg.EndpointSample {
+		u.Warn("The endpoint in this profile (%s) is a placeholder.", cfg.Endpoint)
+	}
+	clientProblem := true
+	switch {
+	case !cfg.PeerEnrolled:
+		u.Warn("This profile is not for an enrolled native WireGuard peer.")
+	case cfg.ClientKeyMismatch:
+		u.Warn("The client private key in this profile does not match the public key enrolled for native peer %q.", cfg.PeerName)
+	default:
+		clientProblem = false
+	}
+	if cfg.ServerPublicKeySample || cfg.EndpointSample || clientProblem {
+		printWireGuardFixSteps(c, cfg.PeerName, cfg.PeerEnrolled, cfg.ServerPublicKeySample, cfg.EndpointSample, clientProblem, u)
+	}
+}
+
+// printWireGuardFixSteps prints to stderr only the steps still needed to
+// produce a client profile or QR code that connects.
+func printWireGuardFixSteps(c server.Config, peer string, enrolled, serverKey, endpoint, clientKey bool, u *ui.UI) {
+	if peer == "" {
+		peer = "iphone"
+	}
+	var steps []string
+	if serverKey {
+		if path := c.Network.WireGuardPrivateKeyFile; path != "" {
+			steps = append(steps, fmt.Sprintf("Make sure %s holds a valid key and is readable by the user running this command. If it does not exist yet, start ntwire-server once to create it. If you cannot read it here, pass the server's public key with -wireguard-server-public-key.", path))
+		} else {
+			steps = append(steps, "Set network.wireguard_private_key_file in the server config to a persistent path, then restart ntwire-server. It creates the key if the file does not exist.")
+		}
+	}
+	if endpoint {
+		if c.Relay.Enabled {
+			steps = append(steps, "Set relay.url in the server config to the address of your relay.")
+		} else {
+			steps = append(steps, "Set network.advertised_endpoint in the server config to the host:port that clients can reach over UDP.")
+		}
+	}
+	if clientKey {
+		if enrolled {
+			steps = append(steps, fmt.Sprintf(`Find the private key that belongs to the public_key enrolled for peer %q. If you no longer have it, create a new one:
+       ntwire-server -generate-wireguard-key client.key
+     then update that peer's public_key and preshared_key_file as instructed, and restart ntwire-server.`, peer))
+		} else {
+			steps = append(steps, `Create the client's keys:
+       ntwire-server -generate-wireguard-key client.key
+     then add the peer under native_wireguard.peers as instructed, with native_wireguard.enabled: true, and restart ntwire-server.`)
+		}
+	}
+	steps = append(steps, fmt.Sprintf(`Print the QR code again with the peer's private key, and scan it:
+       ntwire-server -config <config file> -print-wireguard-qr -wireguard-peer %q -wireguard-client-key-file client.key`, peer))
+
+	fmt.Fprintln(u.Err, "\nThis profile or QR code will not connect as it is. To produce a working one:")
+	for i, step := range steps {
+		fmt.Fprintf(u.Err, "  %d. %s\n", i+1, step)
+	}
+}
+
 // printWireGuardConfig formats and prints the official WireGuard client
 // configuration and/or QR code for a native WireGuard peer based on this
 // server's configuration. It returns the process exit code (0 on success).
@@ -556,11 +627,15 @@ func printWireGuardConfig(c server.Config, format string, opts server.WireGuardC
 	cfg, err := server.GenerateWireGuardClientConfig(c, opts)
 	if err != nil {
 		u.Errorf("generate-wireguard-config: %v", err)
+		if errors.Is(err, server.ErrKeyedPeerProvisioning) {
+			printWireGuardFixSteps(c, opts.PeerName, true, true, false, true, u)
+		}
 		return 1
 	}
 	switch strings.ToLower(strings.TrimSpace(format)) {
 	case "conf", "ini":
 		fmt.Fprint(u.Out, cfg.Conf())
+		warnWireGuardConfig(c, cfg, u)
 		return 0
 	case "qr", "qrcode":
 		qr, err := cfg.QRCodeText()
@@ -569,6 +644,7 @@ func printWireGuardConfig(c server.Config, format string, opts server.WireGuardC
 			return 1
 		}
 		fmt.Fprintln(u.Out, qr)
+		warnWireGuardConfig(c, cfg, u)
 		return 0
 	case "all", "text", "both", "":
 		qr, err := cfg.QRCodeText()
@@ -583,9 +659,7 @@ func printWireGuardConfig(c server.Config, format string, opts server.WireGuardC
 		u.Success("Official WireGuard client QR code (scan with official WireGuard app):")
 		fmt.Fprintln(u.Out)
 		fmt.Fprintln(u.Out, qr)
-		if cfg.ServerPublicKeySample {
-			u.Warn("The server public key above is a sample. Configure network.wireguard_private_key_file to keep the server key stable.")
-		}
+		warnWireGuardConfig(c, cfg, u)
 		if cfg.PeerName != "" {
 			u.Info("Configuration generated for native peer %q (tunnel IP: %s).", cfg.PeerName, cfg.ClientAddress)
 		} else {

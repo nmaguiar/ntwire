@@ -68,6 +68,21 @@ kubectl exec -it deployment/ntwire-server -- /ntwire-server -config /etc/ntwire/
 kubectl exec deployment/ntwire-server -- /ntwire-server -config /etc/ntwire/ntwire.yaml -print-wireguard-conf > client.conf
 ```
 
+To produce a profile or QR code that connects:
+
+1. Set `network.wireguard_private_key_file` to a persistent path and restart `ntwire-server`, which creates the key if the file does not exist. The user printing the QR code must be able to read it.
+2. Set `network.advertised_endpoint` to the `host:port` clients can reach over UDP. With `relay.enabled`, leave it empty; the endpoint is derived from the relay settings.
+3. Create the client's keys with `ntwire-server -generate-wireguard-key client.key`, add the peer under `native_wireguard.peers` as instructed, and restart `ntwire-server`.
+4. Print the QR code with that peer's private key, then scan it:
+
+```sh
+ntwire-server -config ntwire.yaml -print-wireguard-qr -wireguard-peer iphone -wireguard-client-key-file client.key
+```
+
+If the server's private key file is not readable where you print the QR code, such as on another machine, add `-wireguard-server-public-key <key>`. The key is the `[Peer] PublicKey` shown by `-print-wireguard-conf` on the server. If the private key file is readable too, the command fails unless the two match.
+
+Without these, the profile contains sample keys or a placeholder endpoint. Every output format then warns on stderr and lists the steps still needed; stdout stays safe to redirect.
+
 ### Using SOCKS egress with Proxy Auto-Configuration (PAC) on iOS
 
 When native WireGuard peers have access to a `target: socks` tunnel, iOS devices can route Kubernetes internal services, internal DNS names, and private network ranges through the WireGuard tunnel automatically:
