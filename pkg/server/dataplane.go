@@ -33,7 +33,9 @@ type dataPlane struct {
 	dnsConn   net.PacketConn
 	portalSrv *http.Server
 	portalLn  net.Listener
-	stop      chan struct{}
+	lifetime  context.Context
+	cancel    context.CancelFunc
+	stop      <-chan struct{}
 	stopASN   chan struct{}
 	ws        *wstransport.Hybrid
 	multipath *wstransport.ServerMultipathBind
@@ -43,10 +45,11 @@ type dataPlane struct {
 // for, so a reload can detect a changed target/virtual_port/socks config and
 // recycle it.
 type tunnelListener struct {
-	listener   net.Listener
-	packetConn net.PacketConn
-	config     TunnelConfig
-	socks      *socksRuntime // non-nil only for config.IsSocks() tunnels
+	listener      net.Listener
+	packetConn    net.PacketConn
+	config        TunnelConfig
+	planeLifetime context.Context
+	socks         *socksRuntime // non-nil only for config.IsSocks() tunnels
 }
 
 type udpFlow struct {
@@ -164,7 +167,7 @@ func (s *Server) newSocksRuntime(t TunnelConfig, planes ...*dataPlane) *socksRun
 			lifetime, endRelay := context.WithCancel(ctx)
 			go func() {
 				defer endRelay()
-				s.proxySocksUDP(pc, principal, t, sv, lifetime.Done())
+				s.proxySocksUDP(pc, principal, t, sv, lifetime)
 			}()
 			return &socks.UDPAssociation{Addr: addr.Addr(), Port: addr.Port(), Lifetime: lifetime, Close: func() { endRelay(); _ = pc.Close() }}, true
 		},
@@ -286,7 +289,8 @@ func (s *Server) startDataPlane(newStack func(wgnet.Config) (serverStack, error)
 	if err != nil {
 		return dataPlaneStartupError(err, bind.Close())
 	}
-	d := &dataPlane{stack: st, serverIP: serverIP, stop: make(chan struct{}), stopASN: make(chan struct{}), ws: ws, multipath: multipath, listeners: map[string]*tunnelListener{}}
+	lifetime, cancelPlane := context.WithCancel(context.Background())
+	d := &dataPlane{stack: st, serverIP: serverIP, lifetime: lifetime, cancel: cancelPlane, stop: lifetime.Done(), stopASN: make(chan struct{}), ws: ws, multipath: multipath, listeners: map[string]*tunnelListener{}}
 	s.data = d
 	fail := func(err error) error {
 		return dataPlaneStartupError(err, s.closeDataPlane())
@@ -560,6 +564,7 @@ func (s *Server) listenTunnel(d *dataPlane, tunnel TunnelConfig) error {
 	}
 	tl := &tunnelListener{listener: l, config: tunnel}
 	if tunnel.IsSocks() {
+		tl.planeLifetime = d.lifetime
 		tl.socks = s.newSocksRuntime(tunnel, d)
 	}
 	d.mu.Lock()
@@ -764,7 +769,12 @@ func (s *Server) dialFixedUDP(principal DataPlanePrincipal, t TunnelConfig) (*ne
 // proxySocksUDP implements RFC 1928 UDP relay framing for one control-owned
 // association. The listener is private to that association and accepts only
 // the authenticated tunnel IP that opened its TCP control connection.
-func (s *Server) proxySocksUDP(pc net.PacketConn, principal DataPlanePrincipal, t TunnelConfig, sv *socks.Server, stop <-chan struct{}) {
+func (s *Server) proxySocksUDP(pc net.PacketConn, principal DataPlanePrincipal, t TunnelConfig, sv *socks.Server, lifetime context.Context) {
+	stop := context.AfterFunc(lifetime, func() { _ = pc.Close() })
+	defer stop()
+	// Close both the relay and its destination sockets before joining readers.
+	var workers sync.WaitGroup
+	defer workers.Wait()
 	defer pc.Close()
 	idle := t.Socks.UDPIdleTimeout
 	if idle <= 0 {
@@ -810,10 +820,8 @@ func (s *Server) proxySocksUDP(pc net.PacketConn, principal DataPlanePrincipal, 
 		if e != nil {
 			return
 		}
-		select {
-		case <-stop:
+		if lifetime.Err() != nil {
 			return
-		default:
 		}
 		host, _, e := net.SplitHostPort(src.String())
 		if e != nil || host != ownerIP {
@@ -827,7 +835,7 @@ func (s *Server) proxySocksUDP(pc net.PacketConn, principal DataPlanePrincipal, 
 		if !owned {
 			return
 		}
-		ctx := context.WithValue(context.Background(), principalContextKey{}, current)
+		ctx := context.WithValue(lifetime, principalContextKey{}, current)
 		key := destinationKey{ip: dst.IP(), port: dst.Port}
 		if !key.ip.IsValid() {
 			key.host = dst.Host
@@ -852,6 +860,9 @@ func (s *Server) proxySocksUDP(pc net.PacketConn, principal DataPlanePrincipal, 
 				continue
 			}
 			resolved, allowed := sv.AuthorizeDatagram(ctx, dst)
+			if lifetime.Err() != nil {
+				return
+			}
 			if !allowed {
 				continue
 			}
@@ -863,7 +874,7 @@ func (s *Server) proxySocksUDP(pc net.PacketConn, principal DataPlanePrincipal, 
 			mu.Lock()
 			flows[key] = f
 			mu.Unlock()
-			go func(key destinationKey, f flow, src net.Addr) {
+			workers.Go(func() {
 				defer f.c.Close()
 				defer func() { mu.Lock(); delete(flows, key); mu.Unlock() }()
 				rb := make([]byte, 65535)
@@ -873,7 +884,7 @@ func (s *Server) proxySocksUDP(pc net.PacketConn, principal DataPlanePrincipal, 
 					if e != nil {
 						return
 					}
-					if _, _, owned := currentOwner(); !owned {
+					if _, _, owned := currentOwner(); !owned || lifetime.Err() != nil {
 						_ = pc.Close()
 						return
 					}
@@ -886,9 +897,12 @@ func (s *Server) proxySocksUDP(pc net.PacketConn, principal DataPlanePrincipal, 
 						stats.fromTarget.Add(uint64(written))
 					}
 				}
-			}(key, f, src)
+			})
 		}
 		_ = f.c.SetReadDeadline(time.Now().Add(idle))
+		if lifetime.Err() != nil {
+			return
+		}
 		if _, err := f.c.Write(b[offset:n]); err == nil && stats != nil {
 			stats.toTarget.Add(uint64(n))
 		}
@@ -906,6 +920,18 @@ func (s *Server) proxy(tl *tunnelListener, in net.Conn) {
 	principal, ok := s.principalForIP(host)
 	if !ok || !principal.Tunnels[t.Name] {
 		return
+	}
+	// Accepted streams survive listener replacement on reload. Only the
+	// owning plane or the principal's flow lifetime ends the session.
+	if tl.planeLifetime != nil {
+		ctx, cancel := context.WithCancel(principalFlowContext(principal))
+		defer cancel()
+		stop := context.AfterFunc(tl.planeLifetime, cancel)
+		defer stop()
+		if tl.planeLifetime.Err() != nil {
+			return
+		}
+		principal.flowLifetime = ctx
 	}
 	if principal.flowLifetime != nil {
 		if principal.flowLifetime.Err() != nil {
@@ -1025,7 +1051,7 @@ func (c countingConn) CloseWrite() error {
 	if cw, ok := c.Conn.(interface{ CloseWrite() error }); ok {
 		return cw.CloseWrite()
 	}
-	return c.Conn.Close()
+	return errors.ErrUnsupported
 }
 
 func (c countingConn) Read(p []byte) (int, error) {
@@ -1336,7 +1362,7 @@ func (s *Server) closePlane(d *dataPlane) error {
 	if d == nil {
 		return nil
 	}
-	close(d.stop)
+	d.cancel()
 	close(d.stopASN)
 	d.mu.Lock()
 	for _, tl := range d.listeners {

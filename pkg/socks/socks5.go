@@ -71,7 +71,10 @@ func (s *Server) serveSocks5(ctx context.Context, conn net.Conn, br *bufio.Reade
 			return
 		}
 		bindAddr, bindPort := localAddrParts(out)
-		writeSocks5Reply(conn, socks5RepSucceeded, bindAddr, bindPort)
+		if err := writeSocks5Reply(conn, socks5RepSucceeded, bindAddr, bindPort); err != nil {
+			_ = out.Close()
+			return
+		}
 		s.relay(ctx, conn, br, out)
 	case socks5CmdBind:
 		if !s.allowBind {
@@ -95,10 +98,12 @@ func (s *Server) serveSocks5(ctx context.Context, conn net.Conn, br *bufio.Reade
 				a.Close()
 			}
 		}()
-		writeSocks5Reply(conn, socks5RepSucceeded, a.Addr, a.Port)
 		if a.Lifetime != nil {
 			stop := context.AfterFunc(a.Lifetime, func() { _ = conn.Close() })
 			defer stop()
+		}
+		if err := writeSocks5Reply(conn, socks5RepSucceeded, a.Addr, a.Port); err != nil {
+			return
 		}
 		// RFC 1928 keeps the association alive exactly while its TCP control
 		// connection remains open. Discard any control bytes rather than
@@ -124,7 +129,10 @@ func (s *Server) doSocks5Bind(ctx context.Context, conn net.Conn, br *bufio.Read
 		writeSocks5Reply(conn, socks5ReplyCode(o), netip.IPv4Unspecified(), 0)
 		return
 	}
-	writeSocks5Reply(conn, socks5RepSucceeded, bl.addr, bl.port)
+	if err := writeSocks5Reply(conn, socks5RepSucceeded, bl.addr, bl.port); err != nil {
+		_ = bl.ln.Close()
+		return
+	}
 
 	peer, o := s.acceptBind(ctx, bl)
 	if o != outcomeGranted {
@@ -132,7 +140,10 @@ func (s *Server) doSocks5Bind(ctx context.Context, conn net.Conn, br *bufio.Read
 		return
 	}
 	peerAddr, peerPort := remoteAddrParts(peer)
-	writeSocks5Reply(conn, socks5RepSucceeded, peerAddr, peerPort)
+	if err := writeSocks5Reply(conn, socks5RepSucceeded, peerAddr, peerPort); err != nil {
+		_ = peer.Close()
+		return
+	}
 	s.relay(ctx, conn, br, peer)
 }
 
@@ -164,7 +175,7 @@ func localAddrParts(c net.Conn) (netip.Addr, uint16) {
 	return netip.IPv4Unspecified(), 0
 }
 
-func writeSocks5Reply(w io.Writer, rep byte, addr netip.Addr, port uint16) {
+func writeSocks5Reply(w io.Writer, rep byte, addr netip.Addr, port uint16) error {
 	var buf []byte
 	if addr.Is6() {
 		buf = make([]byte, 4+16+2)
@@ -182,5 +193,6 @@ func writeSocks5Reply(w io.Writer, rep byte, addr netip.Addr, port uint16) {
 	buf[0] = socks5Version
 	buf[1] = rep
 	buf[2] = 0x00
-	_, _ = w.Write(buf)
+	_, err := w.Write(buf)
+	return err
 }

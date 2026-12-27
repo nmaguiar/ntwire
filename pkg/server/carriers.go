@@ -144,7 +144,8 @@ func (s *Server) startAdaptiveServerPlane(config wgnet.Config) (*adaptiveServerP
 	if err != nil {
 		return nil, dataPlaneStartupError(err, bind.Close())
 	}
-	d := &dataPlane{stack: stack, serverIP: config.Addresses[0], stop: make(chan struct{}), stopASN: make(chan struct{}), listeners: map[string]*tunnelListener{}}
+	lifetime, cancelPlane := context.WithCancel(context.Background())
+	d := &dataPlane{stack: stack, serverIP: config.Addresses[0], lifetime: lifetime, cancel: cancelPlane, stop: lifetime.Done(), stopASN: make(chan struct{}), listeners: map[string]*tunnelListener{}}
 	for _, tunnel := range s.Config.Tunnels {
 		if err := s.listenTunnel(d, tunnel); err != nil {
 			return nil, dataPlaneStartupError(err, s.closePlane(d))

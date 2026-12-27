@@ -49,7 +49,10 @@ func (s *Server) serveSocks4(ctx context.Context, conn net.Conn, br *bufio.Reade
 			writeSocks4Reply(conn, socks4Rejected, port, ipBuf)
 			return
 		}
-		writeSocks4Reply(conn, socks4Granted, port, ipBuf)
+		if err := writeSocks4Reply(conn, socks4Granted, port, ipBuf); err != nil {
+			_ = out.Close()
+			return
+		}
 		s.relay(ctx, conn, br, out)
 	case socks4CmdBind:
 		if !s.allowBind {
@@ -82,7 +85,10 @@ func (s *Server) doSocks4Bind(ctx context.Context, conn net.Conn, br *bufio.Read
 	if bl.addr.Is4() {
 		localIP = bl.addr.As4()
 	}
-	writeSocks4Reply(conn, socks4Granted, bl.port, localIP)
+	if err := writeSocks4Reply(conn, socks4Granted, bl.port, localIP); err != nil {
+		_ = bl.ln.Close()
+		return
+	}
 
 	peer, o := s.acceptBind(ctx, bl)
 	if o != outcomeGranted {
@@ -94,13 +100,17 @@ func (s *Server) doSocks4Bind(ctx context.Context, conn net.Conn, br *bufio.Read
 	if peerAddr.Is4() {
 		peerIP = peerAddr.As4()
 	}
-	writeSocks4Reply(conn, socks4Granted, peerPort, peerIP)
+	if err := writeSocks4Reply(conn, socks4Granted, peerPort, peerIP); err != nil {
+		_ = peer.Close()
+		return
+	}
 	s.relay(ctx, conn, br, peer)
 }
 
-func writeSocks4Reply(w io.Writer, code byte, port uint16, ip [4]byte) {
+func writeSocks4Reply(w io.Writer, code byte, port uint16, ip [4]byte) error {
 	reply := [8]byte{0, code, byte(port >> 8), byte(port), ip[0], ip[1], ip[2], ip[3]}
-	_, _ = w.Write(reply[:])
+	_, err := w.Write(reply[:])
+	return err
 }
 
 func skipCString(br *bufio.Reader) error {
