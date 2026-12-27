@@ -53,7 +53,7 @@ def parse(kind, raw):
         rows.add((ident, 'UNKNOWN', package, installed, fixed, 'https://pkg.go.dev/vuln/' + ident))
     return sorted(rows)
 
-def render(kind, raw, target, platform, identity, commit, output):
+def render(kind, raw, target, platform, identity, commit, output, release_tag=None):
     findings = parse(kind, raw)
     counts = {level: 0 for level in LEVELS}
     if kind == 'binary':
@@ -65,6 +65,8 @@ def render(kind, raw, target, platform, identity, commit, output):
     def cell(v):
         return str(v).replace('|', '&#124;').replace('\n', ' ')
     lines = [f'# {target} — {platform}', '', f'- Scanned: {now}', f'- Source commit: `{commit}`', f'- Artifact: `{identity}`', f'- Scanner: {"Trivy" if kind == "image" else "govulncheck (binary mode)"}', '', ' | '.join(f'{k}: {v}' for k, v in counts.items()), '']
+    if release_tag:
+        lines.insert(6, f'- Release qualification: `{release_tag}`')
     if kind == 'binary':
         lines += ['Each Go advisory ID with a finding is counted once as unknown severity. Table rows show the reported package and version combinations. Binary analysis can include unreachable code.', '']
     if findings:

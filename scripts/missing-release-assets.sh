@@ -6,7 +6,7 @@ version=${tag#v}
 release=$(cat)
 
 # Keep these names in sync with GoReleaser and the native GUI and Helm jobs.
-expected=(checksums.txt "ntwire-$version.tgz" "ntwire-gui_${tag}_darwin_arm64.zip")
+expected=(release-provenance.json release-provenance.sig release-reports.zip checksums.txt "ntwire-$version.tgz" "ntwire-gui_${tag}_darwin_arm64.zip")
 for product in ntwire ntwire-server ntwire-relay ntwire-gui; do
   for os in linux darwin windows; do
     if [[ "$product" == ntwire-gui && "$os" == darwin ]]; then

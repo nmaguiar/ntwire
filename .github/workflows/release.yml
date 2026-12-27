@@ -108,36 +108,29 @@ jobs:
           GORELEASER_CURRENT_TAG: ${{ needs.test.outputs.tag }}
           NTWIRE_UPDATE_PQ_PUBLIC_KEY: ${{ needs.test.outputs.pq_update_key }}
           NTWIRE_UPDATE_PUBLIC_KEY: ${{ needs.test.outputs.update_key }}
-      - name: Upload binaries to the tag's GitHub release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ needs.test.outputs.tag }}
-        run: |
-          release=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
-            jq -c --arg tag "$RELEASE_TAG" '[.[][] | select(.tag_name == $tag)] | sort_by(.draft) | first')
-          if [[ "$release" == 'null' ]]; then
-            gh release create "$RELEASE_TAG" --verify-tag --draft --prerelease --latest=false \
-              --title "$RELEASE_TAG" --notes-file dist/CHANGELOG.md
-          elif jq -e '.immutable == true or (.draft == false and .prerelease == false)' <<< "$release" >/dev/null; then
-            echo "Release $RELEASE_TAG can no longer be updated." >&2
-            exit 1
-          fi
-          gh release upload "$RELEASE_TAG" dist/*.tar.gz dist/*.zip dist/checksums.txt --clobber
-  # ntwire-gui's darwin build is not part of the `binaries` job above:
-  # internal/gui/tray needs Cocoa cgo there, which the ubuntu-hosted
-  # goreleaser job has no macOS SDK to cross-compile against (see
-  # .goreleaser.yaml's ntwire-gui entry, linux/windows only). This job
-  # builds it natively on macos-latest, wraps it in the unsigned .app
-  # bundle packaging/darwin/build-app.sh assembles, and uploads it to the
-  # same release `binaries` already created.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: stage-archives
+          overwrite: true
+          if-no-files-found: error
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/checksums.txt
+            dist/CHANGELOG.md
+
+  # The tray requires Cocoa cgo and a native macOS SDK.
   gui-darwin:
-    needs: [test, binaries]
+    needs: test
+    if: needs.test.outputs.build == 'true'
     strategy:
       matrix:
         include:
           - arch: arm64
             runner: macos-latest
     runs-on: ${{ matrix.runner }}
+    outputs:
+      checksum: ${{ steps.bundle.outputs.checksum }}
     env:
       RELEASE_TAG: ${{ needs.test.outputs.tag }}
     steps:
@@ -156,65 +149,25 @@ jobs:
           go build -ldflags "-s -w -X github.com/nmaguiar/ntwire/pkg/buildinfo.Version=${RELEASE_TAG#v} -X github.com/nmaguiar/ntwire/pkg/updater.PublicKey=${NTWIRE_UPDATE_PUBLIC_KEY} -X github.com/nmaguiar/ntwire/pkg/updater.PQPublicKey=${NTWIRE_UPDATE_PQ_PUBLIC_KEY}" \
             -o dist/ntwire-gui ./cmd/ntwire-gui
       - name: Assemble .app bundle
+        id: bundle
         run: |
           packaging/darwin/build-app.sh dist/ntwire-gui "${RELEASE_TAG#v}" dist
           ditto -c -k --sequesterRsrc --keepParent dist/ntwire-gui.app \
             "dist/ntwire-gui_${RELEASE_TAG}_darwin_${{ matrix.arch }}.zip"
-      - name: Upload to release
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          # GoReleaser's manifest predates this native macOS archive. Merge its
-          # checksum before uploading; replace an existing entry on reruns.
-          gh release download "${RELEASE_TAG}" --pattern checksums.txt --dir dist
-          sh scripts/add-release-checksum.sh dist/checksums.txt \
-            "dist/ntwire-gui_${RELEASE_TAG}_darwin_${{ matrix.arch }}.zip"
-          gh release upload "${RELEASE_TAG}" \
-            "dist/ntwire-gui_${RELEASE_TAG}_darwin_${{ matrix.arch }}.zip" --clobber
-          gh release upload "${RELEASE_TAG}" dist/checksums.txt --clobber
-
-  update-manifest:
-    needs: [test, binaries, gui-darwin]
-    runs-on: ubuntu-latest
-    env:
-      RELEASE_TAG: ${{ needs.test.outputs.tag }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+          echo "checksum=$(shasum -a 256 dist/*.zip | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          ref: ${{ github.workflow_sha }}
-          persist-credentials: false
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
-        with: {go-version: stable}
-      - name: Download staged client archives
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          mkdir -p update-assets
-          gh release download "$RELEASE_TAG" --pattern 'ntwire_*.tar.gz' --pattern 'ntwire_*.zip' --pattern 'ntwire-gui_*.tar.gz' --pattern 'ntwire-gui_*.zip' --dir update-assets
-      - name: Sign client update manifest
-        env:
-          NTWIRE_UPDATE_PQ_SIGNING_KEY: ${{ secrets.NTWIRE_UPDATE_PQ_SIGNING_KEY }}
-          NTWIRE_UPDATE_SIGNING_KEY: ${{ secrets.NTWIRE_UPDATE_SIGNING_KEY }}
-          NTWIRE_UPDATE_PQ_PUBLIC_KEY: ${{ needs.test.outputs.pq_update_key }}
-          NTWIRE_UPDATE_PUBLIC_KEY: ${{ needs.test.outputs.update_key }}
-        run: go run ./scripts/update-manifest -version "${RELEASE_TAG#v}" -dir update-assets
-      - name: Verify and upload client update manifest
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NTWIRE_UPDATE_PQ_PUBLIC_KEY: ${{ needs.test.outputs.pq_update_key }}
-          NTWIRE_UPDATE_PUBLIC_KEY: ${{ needs.test.outputs.update_key }}
-        run: |
-          go run ./scripts/update-manifest -verify -version "${RELEASE_TAG#v}" -dir update-assets
-          gh release upload "$RELEASE_TAG" update-assets/update-manifest.mldsa65-v1.sig --clobber
-          # Upload the signature last. No updater accepts a missing/mismatched pair.
-          gh release upload "$RELEASE_TAG" update-assets/update-manifest.json --clobber
-          gh release upload "$RELEASE_TAG" update-assets/update-manifest.sig --clobber
+          name: stage-native
+          overwrite: true
+          if-no-files-found: error
+          path: |
+            dist/*.zip
 
   helm-chart:
     # Package the same chart that operators can inspect in the source tree.
     # The chart appVersion makes its default images match the release tag.
-    # Upload the chart last so an incomplete build can always be retried.
-    needs: [test, update-manifest, security-scan]
+    needs: test
+    if: needs.test.outputs.build == 'true'
     runs-on: ubuntu-latest
     env:
       RELEASE_TAG: ${{ needs.test.outputs.tag }}
@@ -230,10 +183,13 @@ jobs:
           helm package deploy/helm/ntwire --destination dist \
             --version "${RELEASE_TAG#v}" \
             --app-version "${RELEASE_TAG#v}"
-      - name: Upload to release
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload "${RELEASE_TAG}" dist/ntwire-*.tgz --clobber
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: stage-chart
+          overwrite: true
+          if-no-files-found: error
+          path: |
+            dist/*.tgz
 
   images:
     needs: test
@@ -264,6 +220,7 @@ jobs:
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with: {registry: ghcr.io, username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}"}
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        id: image
         with:
           context: .
           file: ${{ matrix.dockerfile }}
@@ -272,17 +229,32 @@ jobs:
           tags: |
             nmaguiar/${{ matrix.image }}:${{ steps.version.outputs.value }}
             ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:${{ steps.version.outputs.value }}
+      - name: Record the multi-registry Buildx index
+        env:
+          DIGEST: ${{ steps.image.outputs.digest }}
+        run: |
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          mkdir -p digests
+          printf '%s\n' "$DIGEST" > "digests/${{ matrix.image }}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: index-${{ matrix.image }}
+          overwrite: true
+          if-no-files-found: error
+          path: |
+            digests/
 
   security-scan:
-    needs: [test, images]
-    uses: ./.github/workflows/build-images.yml
-    with:
-      source_commit: ${{ needs.test.outputs.commit }}
-    secrets: inherit
-
-  publish-prerelease:
-    needs: [test, helm-chart]
+    needs: [test, binaries, gui-darwin, images, helm-chart]
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      provenance: ${{ steps.scan.outputs.provenance }}
+    env:
+      RELEASE_TAG: ${{ needs.test.outputs.tag }}
+      RELEASE_COMMIT: ${{ needs.test.outputs.commit }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -290,12 +262,102 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with: {go-version: stable}
-      - name: Publish staged assets as a prerelease
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with: {username: "${{ secrets.DOCKERHUB_USERNAME }}", password: "${{ secrets.DOCKERHUB_TOKEN }}"}
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with: {registry: ghcr.io, username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}"}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: stage-*
+          path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: index-*
+          path: digests
+          merge-multiple: true
+      - name: Qualify distributed executables and immutable platform images
+        id: scan
+        run: |
+          native="dist/ntwire-gui_${RELEASE_TAG}_darwin_arm64.zip"
+          echo "${{ needs.gui-darwin.outputs.checksum }}  $native" | sha256sum -c -
+          sh scripts/add-release-checksum.sh dist/checksums.txt "$native"
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          python3 scripts/security/release.py dist "$RELEASE_TAG" "$RELEASE_COMMIT" "$GITHUB_REPOSITORY_OWNER" --builds digests
+          echo "provenance=$(sha256sum dist/release-provenance.json | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: qualified-release
+          overwrite: true
+          if-no-files-found: error
+          path: |
+            dist/
+
+  publish-prerelease:
+    needs: [test, security-scan]
+    runs-on: ubuntu-latest
+    env:
+      RELEASE_TAG: ${{ needs.test.outputs.tag }}
+      EXPECTED_COMMIT: ${{ needs.test.outputs.commit }}
+      EXPECTED_PROVENANCE: ${{ needs.security-scan.outputs.provenance }}
+      NTWIRE_UPDATE_PUBLIC_KEY: ${{ needs.test.outputs.update_key }}
+      NTWIRE_UPDATE_PQ_PUBLIC_KEY: ${{ needs.test.outputs.pq_update_key }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with: {go-version: stable}
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with: {username: "${{ secrets.DOCKERHUB_USERNAME }}", password: "${{ secrets.DOCKERHUB_TOKEN }}"}
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with: {registry: ghcr.io, username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}"}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: qualified-release
+          path: dist
+          merge-multiple: true
+      - name: Verify qualified staging before signing
+        run: |
+          echo "$EXPECTED_PROVENANCE  dist/release-provenance.json" | sha256sum -c -
+          python3 scripts/security/release.py dist "$RELEASE_TAG" "$EXPECTED_COMMIT" "$GITHUB_REPOSITORY_OWNER"
+      - name: Sign client update manifest
+        env:
+          NTWIRE_UPDATE_PQ_SIGNING_KEY: ${{ secrets.NTWIRE_UPDATE_PQ_SIGNING_KEY }}
+          NTWIRE_UPDATE_SIGNING_KEY: ${{ secrets.NTWIRE_UPDATE_SIGNING_KEY }}
+          NTWIRE_UPDATE_PQ_PUBLIC_KEY: ${{ needs.test.outputs.pq_update_key }}
+          NTWIRE_UPDATE_PUBLIC_KEY: ${{ needs.test.outputs.update_key }}
+        run: |
+          go run ./scripts/update-manifest -version "${RELEASE_TAG#v}" -dir dist
+          go run ./scripts/update-manifest -provenance -dir dist
+      - name: Verify signatures and upload qualified assets
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ needs.test.outputs.tag }}
-          NTWIRE_UPDATE_PUBLIC_KEY: ${{ needs.test.outputs.update_key }}
-          NTWIRE_UPDATE_PQ_PUBLIC_KEY: ${{ needs.test.outputs.pq_update_key }}
+        run: |
+          go run ./scripts/update-manifest -verify -version "${RELEASE_TAG#v}" -dir dist
+          go run ./scripts/update-manifest -verify -provenance -dir dist
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$RELEASE_TAG" --jq .sha)" == "$EXPECTED_COMMIT" ]]
+          release=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
+            jq -c --arg tag "$RELEASE_TAG" '[.[][] | select(.tag_name == $tag)] | sort_by(.draft) | first')
+          if [[ "$release" == 'null' ]]; then
+            gh release create "$RELEASE_TAG" --verify-tag --draft --prerelease --latest=false \
+              --title "$RELEASE_TAG" --notes-file dist/CHANGELOG.md
+          elif jq -e '.immutable == true or (.draft == false and .prerelease == false)' <<< "$release" >/dev/null; then
+            echo "Release $RELEASE_TAG can no longer be updated." >&2
+            exit 1
+          fi
+          gh release upload "$RELEASE_TAG" dist/*.tar.gz dist/*.zip dist/checksums.txt dist/release-provenance.* --clobber
+          gh release upload "$RELEASE_TAG" dist/update-manifest.mldsa65-v1.sig --clobber
+          gh release upload "$RELEASE_TAG" dist/update-manifest.json --clobber
+          gh release upload "$RELEASE_TAG" dist/update-manifest.sig --clobber
+          # Keep the chart last so interrupted prereleases can be retried.
+          gh release upload "$RELEASE_TAG" dist/ntwire-*.tgz --clobber
+      - name: Verify remote assets and publish prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           bash scripts/verify-release-update.sh "$RELEASE_TAG"
           draft=$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)

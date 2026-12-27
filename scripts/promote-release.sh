@@ -7,7 +7,6 @@ if [[ ! "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
   echo "Expected a release tag such as v1.2.3. Got $tag." >&2
   exit 1
 fi
-version=${tag#v}
 release=$(gh api "repos/$repository/releases/tags/$tag")
 if ! jq -e --arg tag "$tag" '.tag_name == $tag and .draft == false' <<< "$release" >/dev/null; then
   echo "Publish $tag as a prerelease before promoting it." >&2
@@ -30,28 +29,16 @@ else
   fi
 fi
 
-bash "$(dirname "$0")/verify-release-update.sh" "$tag"
-
-# Resolve all versioned images before changing any latest tags. Copy each index
-# from its digest so the new tag points at the same multi-platform image.
+verified=$(bash "$(dirname "$0")/verify-release-update.sh" "$tag")
 images=()
 digests=()
-owner=$(printf '%s' "${repository%%/*}" | LC_ALL=C tr '[:upper:]' '[:lower:]')
-for registry in docker.io/nmaguiar "ghcr.io/$owner"; do
-  for product in ntwire-server ntwire-client ntwire-relay; do
-    image="$registry/$product"
-    manifest=$(docker buildx imagetools inspect "$image:$version" --format '{{json .Manifest}}')
-    if ! digest=$(jq -er '
-      [.manifests[].platform | select(.os == "linux") | .architecture] as $arches
-      | select(($arches | index("amd64")) != null and ($arches | index("arm64")) != null)
-      | .digest | select(test("^sha256:[0-9a-f]{64}$"))' <<< "$manifest"); then
-      echo "$image:$version is missing a valid linux/amd64 and linux/arm64 image index." >&2
-      exit 1
-    fi
-    images+=("$image")
-    digests+=("$digest")
-  done
-done
+while read -r image digest; do
+  [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+  images+=("$image")
+  digests+=("$digest")
+done <<< "$verified"
+[[ ${#images[@]} == 6 ]]
+
 alias_digest() {
   local manifest
   manifest=$(docker buildx imagetools inspect "$1:latest" --format '{{json .Manifest}}') || return 1

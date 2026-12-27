@@ -1,11 +1,6 @@
 name: Docker Images CI
 
 on:
-  workflow_call:
-    inputs:
-      source_commit:
-        type: string
-        description: Commit to build and identify in security reports
   workflow_dispatch:
   push:
     branches: [ "main" ]
@@ -19,9 +14,6 @@ on:
 # GitHub token itself needs no more than read access to the repository.
 permissions:
   contents: read
-
-env:
-  SOURCE_COMMIT: ${{ inputs.source_commit || github.sha }}
 
 concurrency:
   group: docker-images-and-security-reports
@@ -46,8 +38,6 @@ jobs:
     steps:
     - name: Checkout
       uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      with:
-        ref: ${{ inputs.source_commit }}
 
     - name: Set up Docker Buildx
       uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
@@ -96,8 +86,6 @@ jobs:
     steps:
     - name: Checkout
       uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      with:
-        ref: ${{ inputs.source_commit }}
 
     - name: Set up Docker Buildx
       uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
@@ -156,11 +144,3 @@ jobs:
     - name: Create and push multi-arch manifest
       run: |
         docker buildx imagetools create --tag nmaguiar/${{ matrix.image }}:build nmaguiar/${{ matrix.image }}@$(cat digests/${{ matrix.image }}-amd64) nmaguiar/${{ matrix.image }}@$(cat digests/${{ matrix.image }}-arm64)
-
-  scan-security:
-    if: inputs.source_commit != ''
-    needs: [build]
-    uses: ./.github/workflows/scan-security.yml
-    with:
-      source_commit: ${{ inputs.source_commit }}
-      published_images: true

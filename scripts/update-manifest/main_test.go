@@ -81,3 +81,44 @@ func TestSignRequiresCompleteArchivesAndMatchingKey(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+
+func TestProvenanceRequiresBothSignatures(t *testing.T) {
+	pub, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pq, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("NTWIRE_UPDATE_PUBLIC_KEY", base64.StdEncoding.EncodeToString(pub))
+	t.Setenv("NTWIRE_UPDATE_SIGNING_KEY", base64.StdEncoding.EncodeToString(key))
+	t.Setenv("NTWIRE_UPDATE_PQ_PUBLIC_KEY", base64.StdEncoding.EncodeToString(pq.PublicKey().Bytes()))
+	t.Setenv("NTWIRE_UPDATE_PQ_SIGNING_KEY", base64.StdEncoding.EncodeToString(pq.Bytes()))
+	dir := t.TempDir()
+	path := filepath.Join(dir, "release-provenance.json")
+	if err := os.WriteFile(path, []byte(`{"tag":"v1.2.3"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := provenance(dir, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := provenance(dir, true); err != nil {
+		t.Fatal(err)
+	}
+	sigPath := filepath.Join(dir, "release-provenance.sig")
+	sig, err := os.ReadFile(sigPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, offset := range []int{0, ed25519.SignatureSize} {
+		sig[offset] ^= 1
+		if err := os.WriteFile(sigPath, sig, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := provenance(dir, true); err == nil {
+			t.Fatalf("accepted corrupted signature at offset %d", offset)
+		}
+		sig[offset] ^= 1
+	}
+}

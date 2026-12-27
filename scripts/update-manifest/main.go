@@ -28,7 +28,14 @@ func main() {
 	generatePQ := flag.String("generate-pq-key", "", "create a private ML-DSA-65 seed file and print its public key")
 	verifyDir := flag.Bool("verify", false, "verify signatures and all signed archives in dir")
 	checkKeys := flag.Bool("check-signing-config", false, "validate both update signing key pairs")
+	evidence := flag.Bool("provenance", false, "sign or verify separate release provenance")
 	flag.Parse()
+	if *evidence {
+		if err := provenance(*dir, *verifyDir); err != nil {
+			fail(err)
+		}
+		return
+	}
 	if *checkKeys {
 		keys, _, _, err := signingKeys(os.Getenv("NTWIRE_UPDATE_SIGNING_KEY"), os.Getenv("NTWIRE_UPDATE_PUBLIC_KEY"))
 		clear(keys)

@@ -87,3 +87,50 @@ signatures against the downloaded manifest and client archives, including the
 native macOS GUI bundle. See [key provisioning and rotation](UPDATES.md#release-signing-setup).
 
 Verify production signing configuration and the locally qualified platforms before promoting a hybrid release. [Hybrid release signing](UPDATES.md#hybrid-manifest-verification) · [Qualification status](POST-QUANTUM-QUALIFICATION.md)
+
+## Release security evidence
+
+Daily Security Reports rebuilds development targets and publishes Markdown
+and badges under `.github/security/`. Docker Images CI maintains its development
+tags. Neither workflow qualifies a release. Findings remain informational.
+Go counts unique advisories with findings, and Trivy retains its severity counts.
+
+The Release workflow stages the following outputs in Actions before signing
+or uploading GitHub release assets.
+
+- GoReleaser produces 22 archives and `checksums.txt`. A native ARM64 macOS
+  runner supplies the checksum and ZIP for the GUI. Qualification verifies the
+  native checksum, merges it into the manifest, verifies archive hashes and
+  reads each executable directly, including
+  `ntwire-gui.app/Contents/MacOS/ntwire-gui`. It runs
+  `govulncheck -mode binary` on all 23 extracted files.
+- Each Buildx push writes the version tag to Docker Hub and GHCR. Qualification
+  resolves the immutable build index and requires both tags to match it,
+  including distinct Linux AMD64 and ARM64 child digests. Trivy scans the six
+  platform manifests by digest. A divergent registry fails qualification.
+  The single push supplies no independent build identity for a second index.
+- The packaged Helm chart is staged with the archives. The chart and checksum
+  manifest are hashed separately in the evidence.
+
+Each release includes `release-reports.zip` with the 29 Markdown reports and
+raw scanner output. `release-provenance.json` binds the tag, commit, archive
+names and hashes, executable paths and hashes, registry indexes, platform
+digests and report hashes. `release-provenance.sig` holds Ed25519 followed by
+ML-DSA-65 signatures using the existing keys and a separate signing domain.
+The client update manifest and both of its signatures retain their existing
+formats.
+
+Publication compares staging with the qualification job's provenance hash,
+then downloads and verifies the uploaded assets before opening the draft.
+Stable promotion and current-stable alias repair repeat verification against
+the live Git tag, signed evidence and both registries before changing aliases.
+They copy only verified index digests. Versioned images are visible during
+qualification. Registry and GitHub updates are separate operations.
+
+To repeat the remote checks from the repository root, authenticate `gh` and
+Docker, set `GITHUB_REPOSITORY=nmaguiar/ntwire` and export both trusted update
+public keys as described above. Run `bash scripts/verify-release-update.sh v1.2.3`
+with the intended tag. Success prints six registry repositories and their
+verified index digests. Missing or stale evidence blocks promotion, including
+for older releases. Retry failed jobs with their staged artifacts or rerun
+Release for an incomplete mutable prerelease. Never substitute daily reports.

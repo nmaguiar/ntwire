@@ -6,8 +6,21 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export PATH="$tmp:$PATH"
 export GITHUB_REPOSITORY=example/ntwire
-export NTWIRE_UPDATE_PUBLIC_KEY=configured
-export NTWIRE_UPDATE_PQ_PUBLIC_KEY=configured
+cd "$root"
+export FIXTURE_DIR="$tmp/assets"
+mkdir "$FIXTURE_DIR"
+PYTHONPATH=scripts/security python3 -c 'from test_release import fixture, Path, sys; fixture(Path(sys.argv[1]))' "$FIXTURE_DIR"
+go build -o "$tmp/manifest" ./scripts/update-manifest
+NTWIRE_UPDATE_PUBLIC_KEY=$("$tmp/manifest" -generate-key "$tmp/ed")
+NTWIRE_UPDATE_PQ_PUBLIC_KEY=$("$tmp/manifest" -generate-pq-key "$tmp/pq")
+export NTWIRE_UPDATE_PUBLIC_KEY NTWIRE_UPDATE_PQ_PUBLIC_KEY
+(
+  NTWIRE_UPDATE_SIGNING_KEY=$(cat "$tmp/ed")
+  NTWIRE_UPDATE_PQ_SIGNING_KEY=$(cat "$tmp/pq")
+  export NTWIRE_UPDATE_SIGNING_KEY NTWIRE_UPDATE_PQ_SIGNING_KEY
+  manifest -version 1.2.3 -dir "$FIXTURE_DIR"
+  manifest -provenance -dir "$FIXTURE_DIR"
+)
 export CALL_LOG="$tmp/calls" RELEASE_FIXTURE="$tmp/release.json" LATEST=v1.2.3
 export IMAGE_DIGEST="sha256:$(printf '%064d' 1)"
 export OLD_DIGEST="sha256:$(printf '%064d' 2)"
@@ -16,6 +29,7 @@ export LATEST_SELECTOR="$tmp/latest-selector"
 cat > "$tmp/gh" <<'EOF'
 #!/usr/bin/env bash
 case "$*" in
+  "api repos/example/ntwire/commits/refs/tags/v1.2.3 --jq .sha") echo "${TAG_COMMIT:-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}" ;;
   "api repos/example/ntwire/releases/tags/v1.2.3") cat "$RELEASE_FIXTURE" ;;
   "api repos/example/ntwire/releases/latest --jq .tag_name")
     if [[ -n "${LATEST_AFTER_PREFLIGHT:-}" && -f "$LATEST_SELECTOR" ]]; then
@@ -27,13 +41,17 @@ case "$*" in
   "release edit v1.2.3 --repo example/ntwire --prerelease=false --latest --verify-tag")
     echo "promote release" >> "$CALL_LOG" ;;
   "release download v1.2.3 --repo example/ntwire --dir "*)
-    test -d "$7" ;;
+    [[ "$*" == *"release-provenance.*"* && "$*" == *"checksums.txt"* && "$*" == *"*.zip"* && "$*" == *"*.tar.gz"* ]] || exit 1
+    cp "$FIXTURE_DIR"/*.* "$7/"
+    if [[ -n "${SUBSTITUTE:-}" ]]; then echo changed >> "$7/$SUBSTITUTE"; fi ;;
   *) echo "Unexpected gh call: $*" >&2; exit 1 ;;
 esac
 EOF
 cat > "$tmp/go" <<'EOF'
 #!/usr/bin/env bash
-[[ "$*" == "run ./scripts/update-manifest -verify -version 1.2.3 -dir "* && "${INVALID_SIGNATURE:-}" != true ]]
+[[ "$1 $2 $3" == "run ./scripts/update-manifest -verify" && "${INVALID_SIGNATURE:-}" != true ]] || exit 1
+shift 2
+exec manifest "$@"
 EOF
 cat > "$tmp/docker" <<'EOF'
 #!/usr/bin/env bash
@@ -43,7 +61,7 @@ case "$3" in
     if [[ "$4" == "${MISSING_IMAGE:-}" ]]; then
       exit 1
     fi
-    digest=$IMAGE_DIGEST
+    digest=${VERSION_DIGEST:-$IMAGE_DIGEST}
     if [[ "$4" == *:latest ]]; then
       if [[ "$4" == "${UNVERIFIABLE_ALIAS:-}" ]]; then
         digest=$OLD_DIGEST
@@ -55,10 +73,10 @@ case "$3" in
         exit 1
       fi
     fi
-    jq -n --arg digest "$digest" '{
+    jq -n --arg digest "$digest" --arg amd "sha256:$(printf '%064d' 3)" --arg arm "sha256:$(printf '%064d' 4)" '{
       $digest, manifests: [
-        {platform: {os: "linux", architecture: "amd64"}},
-        {platform: {os: "linux", architecture: "arm64"}}
+        {digest: $amd, platform: {os: "linux", architecture: "amd64"}},
+        {digest: $arm, platform: {os: "linux", architecture: "arm64"}}
       ]
     }' ;;
   create)
@@ -78,6 +96,7 @@ jq -n '{
     | select($product != "ntwire-gui" or $os != "darwin")
     | "\($product)_1.2.3_\($os)_\($arch).\(if $os == "windows" then "zip" else "tar.gz" end)"
   ] + [
+    "release-provenance.json", "release-provenance.sig", "release-reports.zip",
     "checksums.txt", "ntwire-1.2.3.tgz", "ntwire-gui_v1.2.3_darwin_arm64.zip",
     "update-manifest.json", "update-manifest.sig", "update-manifest.mldsa65-v1.sig"
   ] | map({name: ., state: "uploaded", size: 100}))
@@ -107,7 +126,7 @@ promote() {
 
 expect_failure() {
   if promote "${1:-v1.2.3}"; then
-    echo 'Expected promotion to fail' >&2
+    echo "Expected promotion to fail at line ${BASH_LINENO[0]}" >&2
     exit 1
   fi
   if grep -Eq '^(retag|promote release)' "$CALL_LOG"; then
@@ -116,6 +135,15 @@ expect_failure() {
   fi
 }
 
+# Publication also pins the precise output of this run's qualification job.
+(
+  export EXPECTED_COMMIT=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  EXPECTED_PROVENANCE=$(shasum -a 256 "$FIXTURE_DIR/release-provenance.json" | cut -d ' ' -f 1)
+  export EXPECTED_PROVENANCE
+  bash scripts/verify-release-update.sh v1.2.3 > "$tmp/verified"
+  test "$(wc -l < "$tmp/verified")" -eq 6
+)
+: > "$CALL_LOG"
 # All six images are resolved before any stable tag changes.
 cp "$tmp/complete.json" "$RELEASE_FIXTURE"
 promote || { cat "$tmp/output" >&2; exit 1; }
@@ -136,6 +164,18 @@ expect_failure
 grep -Fxq 'ntwire-1.2.3.tgz' "$tmp/output"
 cp "$tmp/complete.json" "$RELEASE_FIXTURE"
 MISSING_IMAGE=ghcr.io/example/ntwire-relay:1.2.3 expect_failure
+
+# The shared publication and promotion preflight rejects changed release bytes.
+TAG_COMMIT=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb expect_failure
+VERSION_DIGEST="$OLD_DIGEST" expect_failure
+for asset in release-provenance.json release-provenance.sig release-reports.zip ntwire-server_1.2.3_linux_amd64.tar.gz; do
+  SUBSTITUTE="$asset" expect_failure
+done
+jq '.assets |= map(select(.name != "release-provenance.json"))' "$tmp/complete.json" > "$RELEASE_FIXTURE"
+test "$(build_needed < "$RELEASE_FIXTURE")" = true
+expect_failure
+cp "$tmp/complete.json" "$RELEASE_FIXTURE"
+EXPECTED_COMMIT=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa EXPECTED_PROVENANCE=stale expect_failure
 
 # Both anchors and verified signatures are required before promotion.
 : > "$CALL_LOG"
