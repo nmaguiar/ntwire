@@ -26,16 +26,7 @@ func TestSOCKSUDPAssociationRejectsRetiredPeer(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			loopback := netip.MustParseAddr("127.0.0.1")
-			listen := func() *net.UDPConn {
-				t.Helper()
-				pc, err := net.ListenUDP("udp4", net.UDPAddrFromAddrPort(netip.AddrPortFrom(loopback, 0)))
-				if err != nil {
-					t.Fatal(err)
-				}
-				t.Cleanup(func() { _ = pc.Close() })
-				return pc
-			}
-			relay, origin := listen(), listen()
+			relay, origin := listenSOCKSUDP(t), listenSOCKSUDP(t)
 			tunnel := TunnelConfig{Name: "egress", Target: "socks", Socks: &SocksConfig{AllowAll: true, AllowLocalEgress: true}}
 			s := New(Config{Tunnels: []TunnelConfig{tunnel}}, nil)
 			params := CreateParams{Identity: "test", Method: "ssh", TunnelIP: loopback.String(), WireGuardPublicKey: "test-key",
@@ -48,7 +39,7 @@ func TestSOCKSUDPAssociationRejectsRetiredPeer(t *testing.T) {
 			done := make(chan struct{})
 			go func() {
 				defer close(done)
-				s.proxySocksUDP(relay, principal, tunnel, s.newSocksRuntime(tunnel).server, t.Context().Done())
+				s.proxySocksUDP(relay, principal, tunnel, s.newSocksRuntime(tunnel).server, t.Context())
 			}()
 			client, err := net.DialUDP("udp4", nil, relay.LocalAddr().(*net.UDPAddr))
 			if err != nil {
@@ -92,4 +83,14 @@ func TestSOCKSUDPAssociationRejectsRetiredPeer(t *testing.T) {
 			}
 		})
 	}
+}
+
+func listenSOCKSUDP(t *testing.T) *net.UDPConn {
+	t.Helper()
+	pc, err := net.ListenUDP("udp4", net.UDPAddrFromAddrPort(netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), 0)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = pc.Close() })
+	return pc
 }

@@ -45,6 +45,7 @@ func TestServeConn_Cancel(t *testing.T) {
 			if err := Negotiate(ctx, client); err != nil {
 				t.Fatal(err)
 			}
+			_ = client.SetDeadline(time.Now().Add(5 * time.Second))
 			if cmd != 0 {
 				if _, err := client.Write([]byte{5, cmd, 0, 1, 127, 0, 0, 1, 0, 80}); err != nil {
 					t.Fatal(err)

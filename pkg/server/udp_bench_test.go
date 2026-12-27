@@ -41,7 +41,7 @@ func BenchmarkUDPReceive(b *testing.B) {
 			b.ReportAllocs()
 			b.ResetTimer()
 			if socks {
-				s.proxySocksUDP(pc, DataPlanePrincipal{}, TunnelConfig{Socks: &SocksConfig{}}, nil, nil)
+				s.proxySocksUDP(pc, DataPlanePrincipal{}, TunnelConfig{Socks: &SocksConfig{}}, nil, b.Context())
 			} else {
 				s.proxyUDP(&tunnelListener{}, pc)
 			}

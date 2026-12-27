@@ -161,7 +161,9 @@ func (s *Server) serveDestinationOffer(ctx context.Context, in net.Conn, br *buf
 		raw := ip.As16()
 		copy(frame[1+i*16:], raw[:])
 	}
-	Reply(in, socks5RepSucceeded)
+	if err := writeSocks5Reply(in, socks5RepSucceeded, netip.IPv4Unspecified(), 0); err != nil {
+		return
+	}
 	if _, err := in.Write(frame[:1+n*16]); err != nil {
 		return
 	}
@@ -187,7 +189,9 @@ func (s *Server) serveDestinationOffer(ctx context.Context, in net.Conn, br *buf
 		Reply(in, socks5ReplyCode(result))
 		return
 	}
-	Reply(in, socks5RepSucceeded)
+	if err := writeSocks5Reply(in, socks5RepSucceeded, netip.IPv4Unspecified(), 0); err != nil {
+		return
+	}
 	_ = in.SetDeadline(time.Time{})
 	s.relay(ctx, in, br, out)
 }
