@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"net/netip"
@@ -11,6 +12,10 @@ import (
 	"github.com/nmaguiar/ntwire/pkg/wgnet"
 	qrcode "github.com/skip2/go-qrcode"
 )
+
+// ErrKeyedPeerProvisioning reports that a profile for a peer with a preshared key
+// was requested without its matching private key or the actual server public key.
+var ErrKeyedPeerProvisioning = errors.New("provisioning a keyed peer requires its matching private key and the actual server public key")
 
 // WireGuardClientOptions holds optional parameters for generating an official WireGuard client configuration.
 type WireGuardClientOptions struct {
@@ -29,10 +34,21 @@ type WireGuardClientConfig struct {
 	ClientAddress         string
 	ServerPublicKey       string
 	ServerPublicKeySample bool
-	Endpoint              string
-	AllowedIPs            string
-	PersistentKeepalive   int
-	DNS                   string
+	// ServerKeyError explains why a configured server private key file could not
+	// be used, when ServerPublicKeySample is set. It is nil if none is configured.
+	ServerKeyError error
+	// EndpointSample reports that Endpoint is a placeholder because the
+	// configuration does not say which address clients reach.
+	EndpointSample bool
+	// PeerEnrolled reports that PeerName is an enabled native WireGuard peer.
+	PeerEnrolled bool
+	// ClientKeyMismatch reports that ClientPublicKey is not the public key
+	// enrolled for PeerName, so the server will not accept this profile.
+	ClientKeyMismatch   bool
+	Endpoint            string
+	AllowedIPs          string
+	PersistentKeepalive int
+	DNS                 string
 }
 
 // Conf returns the WireGuard INI configuration format (.conf).
@@ -77,25 +93,27 @@ func GenerateWireGuardClientConfig(c Config, opts WireGuardClientOptions) (*Wire
 	if err != nil {
 		return nil, err
 	}
-	serverPub, isSample, err := deriveServerPublicKey(c, opts.ServerPublicKey)
+	serverPub, isSample, serverKeyErr, err := deriveServerPublicKey(c, opts.ServerPublicKey)
 	if err != nil {
 		return nil, err
 	}
 	var psk *wgnet.PresharedKey
+	clientKeyMismatch := false
 	for _, peer := range c.NativeWireGuard.Peers {
 		if peer.Name != peerName {
 			continue
 		}
+		clientKeyMismatch = clientPub != peer.PublicKey
 		psk, err = peer.psk()
 		if err != nil {
 			return nil, err
 		}
-		if psk != nil && (isSample || clientPub != peer.PublicKey || !psk.Valid()) {
-			return nil, fmt.Errorf("provisioning a keyed peer requires its matching private key and the actual server public key")
+		if psk != nil && (isSample || clientKeyMismatch || !psk.Valid()) {
+			return nil, ErrKeyedPeerProvisioning
 		}
 		break
 	}
-	endpoint := deriveEndpoint(c, opts.Endpoint)
+	endpoint, endpointSample := deriveEndpoint(c, opts.Endpoint)
 	allowedIPs := c.Network.TunnelCIDR
 	if allowedIPs == "" {
 		allowedIPs = "100.64.0.0/16"
@@ -113,6 +131,10 @@ func GenerateWireGuardClientConfig(c Config, opts WireGuardClientOptions) (*Wire
 		ClientAddress:         clientAddr,
 		ServerPublicKey:       serverPub,
 		ServerPublicKeySample: isSample,
+		ServerKeyError:        serverKeyErr,
+		EndpointSample:        endpointSample,
+		PeerEnrolled:          c.NativeWireGuard.Enabled && len(c.NativeWireGuard.Peers) > 0,
+		ClientKeyMismatch:     clientKeyMismatch,
 		Endpoint:              endpoint,
 		AllowedIPs:            allowedIPs,
 		PersistentKeepalive:   25,
@@ -120,29 +142,31 @@ func GenerateWireGuardClientConfig(c Config, opts WireGuardClientOptions) (*Wire
 	}, nil
 }
 
-func deriveEndpoint(c Config, override string) string {
+// deriveEndpoint returns the endpoint and whether its host is a placeholder.
+func deriveEndpoint(c Config, override string) (endpoint string, isSample bool) {
 	if override != "" {
-		return override
+		return override, false
 	}
 	if c.Network.AdvertisedEndpoint != "" {
-		return c.Network.AdvertisedEndpoint
+		return c.Network.AdvertisedEndpoint, false
 	}
 	if c.Relay.Enabled {
 		port := "51821"
 		relayHost := "relay.example.com"
+		isSample = true
 		if c.Relay.URL != "" {
 			if u, err := url.Parse(c.Relay.URL); err == nil && u.Hostname() != "" {
-				relayHost = u.Hostname()
+				relayHost, isSample = u.Hostname(), false
 			}
 		} else if len(c.Relay.Endpoints) > 0 && c.Relay.Endpoints[0].URL != "" {
 			if u, err := url.Parse(c.Relay.Endpoints[0].URL); err == nil && u.Hostname() != "" {
-				relayHost = u.Hostname()
+				relayHost, isSample = u.Hostname(), false
 			}
 		}
 		if c.Relay.Name != "" {
-			return fmt.Sprintf("%s.%s:%s", c.Relay.Name, relayHost, port)
+			return fmt.Sprintf("%s.%s:%s", c.Relay.Name, relayHost, port), isSample
 		}
-		return fmt.Sprintf("%s:%s", relayHost, port)
+		return fmt.Sprintf("%s:%s", relayHost, port), isSample
 	}
 	port := "51820"
 	host := "vpn.example.com"
@@ -163,29 +187,39 @@ func deriveEndpoint(c Config, override string) string {
 			host = h
 		}
 	}
-	return net.JoinHostPort(host, port)
+	return net.JoinHostPort(host, port), host == "vpn.example.com"
 }
 
-func deriveServerPublicKey(c Config, override string) (pubKey string, isSample bool, err error) {
+// deriveServerPublicKey returns the override or the public half of the configured
+// private key file; if both are available they must match. Otherwise it returns a
+// sample key, with keyErr set if a configured file could not be used.
+func deriveServerPublicKey(c Config, override string) (pubKey string, isSample bool, keyErr, err error) {
 	if override != "" {
-		if err := wgnet.ValidatePublicKey(override); err != nil {
-			return "", false, fmt.Errorf("invalid server public key: %w", err)
+		override, err = wgnet.CanonicalPublicKey(override)
+		if err != nil {
+			return "", false, nil, fmt.Errorf("invalid server public key: %w", err)
 		}
-		return override, false, nil
 	}
 	if c.Network.WireGuardPrivateKeyFile != "" {
-		if b, readErr := os.ReadFile(c.Network.WireGuardPrivateKeyFile); readErr == nil {
-			keyStr := strings.TrimSpace(string(b))
-			if pk, deriveErr := wgnet.PublicKeyFromPrivate(keyStr); deriveErr == nil {
-				return pk, false, nil
-			}
+		b, readErr := os.ReadFile(c.Network.WireGuardPrivateKeyFile)
+		if readErr != nil {
+			keyErr = readErr
+		} else if pk, deriveErr := wgnet.PublicKeyFromPrivate(strings.TrimSpace(string(b))); deriveErr != nil {
+			keyErr = fmt.Errorf("%s: %w", c.Network.WireGuardPrivateKeyFile, deriveErr)
+		} else if override != "" && override != pk {
+			return "", false, nil, fmt.Errorf("server public key %s does not match network.wireguard_private_key_file (public key %s)", override, pk)
+		} else {
+			return pk, false, nil, nil
 		}
+	}
+	if override != "" {
+		return override, false, nil, nil
 	}
 	sampleKey, err := wgnet.GenerateKey()
 	if err != nil {
-		return "", false, err
+		return "", false, nil, err
 	}
-	return sampleKey.Public, true, nil
+	return sampleKey.Public, true, keyErr, nil
 }
 
 func deriveClientAddress(c Config, peerName string) (address string, name string, err error) {

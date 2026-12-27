@@ -206,3 +206,44 @@ func TestGenerateWireGuardClientConfig_IPv6AndClientKeyOverride(t *testing.T) {
 		t.Errorf("IPv6 ClientAddress should end with /128, got %q", cfg.ClientAddress)
 	}
 }
+
+func TestGenerateWireGuardClientConfig_ServerPublicKeyOverride(t *testing.T) {
+	key, err := wgnet.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := wgnet.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	keyPath := filepath.Join(dir, "server.key")
+	if err := os.WriteFile(keyPath, []byte(key.Private), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ name, file, override, wantErr string }{
+		{"no key file", "", key.Public, ""},
+		{"unreadable key file", filepath.Join(dir, "missing.key"), key.Public, ""},
+		{"matching key file", keyPath, key.Public, ""},
+		{"mismatched key file", keyPath, other.Public, "does not match network.wireguard_private_key_file"},
+		{"invalid key", "", "not-a-key", "invalid server public key"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := Config{}
+			c.Network.WireGuardPrivateKeyFile = tc.file
+			cfg, err := GenerateWireGuardClientConfig(c, WireGuardClientOptions{ServerPublicKey: tc.override})
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("err = %v, want %q", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.ServerPublicKey != key.Public || cfg.ServerPublicKeySample || cfg.ServerKeyError != nil {
+				t.Errorf("key = %q, sample = %t, keyErr = %v", cfg.ServerPublicKey, cfg.ServerPublicKeySample, cfg.ServerKeyError)
+			}
+		})
+	}
+}

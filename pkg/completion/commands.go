@@ -187,6 +187,7 @@ func ServerCommand() Command {
 			{Name: "print-wireguard-qr", Usage: "print sample official WireGuard client configuration as a QR code in text format and exit", TakesValue: false},
 			{Name: "wireguard-format", Usage: "output format for -print-wireguard-config: conf, qr, or all", TakesValue: true, Choices: []string{"conf", "qr", "all"}},
 			{Name: "wireguard-peer", Usage: "peer name from native_wireguard.peers to use", TakesValue: true},
+			{Name: "wireguard-server-public-key", Usage: "server WireGuard public key to embed when its private key file is not readable here", TakesValue: true},
 			{Name: "wireguard-client-key-file", Usage: "load the client private key for explicit WireGuard profile export from a file", TakesValue: true, IsFilePath: true},
 			{Name: "wireguard-client-key", Usage: "client WireGuard private key to embed in the generated configuration", TakesValue: true},
 			{Name: "log-format", Usage: "log output format: text or json", TakesValue: true, Choices: []string{"text", "json"}},
