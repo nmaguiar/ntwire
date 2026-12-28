@@ -1,8 +1,8 @@
 # binary-ntwire-server-linux-arm64 — linux/arm64
 
-- Scanned: 2026-12-27 09:27 UTC
-- Source commit: `4fb5c3b4231fb612807031f58b809c4f0c34571d`
-- Artifact: `sha256:d6e032744816fe4e6e75ed506282c528f5f3d6d110339453f5f0a468a9a05368`
+- Scanned: 2026-12-28 10:24 UTC
+- Source commit: `7e72d4b5d0519de92cd4f2ad1e814a683f1d2e10`
+- Artifact: `sha256:69e9a7b6c174d8c8781c0308353a6f6cc50d370da0c2e68818b1bbebc72cff80`
 - Scanner: govulncheck (binary mode)
 
 CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 0
@@ -36,7 +36,7 @@ No vulnerabilities reported.
     "modules": [
       {
         "path": "github.com/nmaguiar/ntwire",
-        "version": "v0.0.0-20261226090728-4fb5c3b4231f"
+        "version": "v0.0.0-20261227232654-7e72d4b5d051"
       },
       {
         "path": "github.com/cilium/ebpf",
