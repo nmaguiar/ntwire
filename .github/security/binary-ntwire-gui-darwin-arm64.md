@@ -1,8 +1,8 @@
 # binary-ntwire-gui-darwin-arm64 — darwin/arm64
 
-- Scanned: 2026-12-29 10:01 UTC
-- Source commit: `dc3e4afa3fed9e39663d18b8a4b89554f03f209c`
-- Artifact: `sha256:d66c581204e4162a1bcad885bd9ad5c12e3ecc4286c790063f05b68bca4f3b74`
+- Scanned: 2026-12-30 23:32 UTC
+- Source commit: `de8f2bf1d1f52050c6f73cf5ad0d60479371f7c3`
+- Artifact: `sha256:ab4c1563fda8d6dbc665333a4572f652ec8bacbc60beb9669842124b5c0252ab`
 - Scanner: govulncheck (binary mode)
 
 CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 0
@@ -36,7 +36,7 @@ No vulnerabilities reported.
     "modules": [
       {
         "path": "github.com/nmaguiar/ntwire",
-        "version": "v0.0.0-20261228102704-dc3e4afa3fed"
+        "version": "v0.0.0-20261229100321-de8f2bf1d1f5"
       },
       {
         "path": "fyne.io/systray",
