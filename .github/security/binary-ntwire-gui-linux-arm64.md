@@ -1,8 +1,8 @@
 # binary-ntwire-gui-linux-arm64 — linux/arm64
 
-- Scanned: 2026-12-30 23:32 UTC
-- Source commit: `de8f2bf1d1f52050c6f73cf5ad0d60479371f7c3`
-- Artifact: `sha256:b55dc8eb89e05f15dbae8f4a490e113a462508935dd27097c0dc772a7b54a1b9`
+- Scanned: 2026-12-31 09:52 UTC
+- Source commit: `ad9ce98474a915bd51905a1eb99cd60c62163b2b`
+- Artifact: `sha256:50afcda00a8151f447aa585b41b0732f95c77f2c0f5e4738f4f7a9990630121b`
 - Scanner: govulncheck (binary mode)
 
 CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 0
@@ -36,7 +36,7 @@ No vulnerabilities reported.
     "modules": [
       {
         "path": "github.com/nmaguiar/ntwire",
-        "version": "v0.0.0-20261229100321-de8f2bf1d1f5"
+        "version": "v0.0.0-20261230233448-ad9ce98474a9"
       },
       {
         "path": "fyne.io/systray",

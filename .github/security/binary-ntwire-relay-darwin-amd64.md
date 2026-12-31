@@ -1,8 +1,8 @@
 # binary-ntwire-relay-darwin-amd64 — darwin/amd64
 
-- Scanned: 2026-12-30 23:32 UTC
-- Source commit: `de8f2bf1d1f52050c6f73cf5ad0d60479371f7c3`
-- Artifact: `sha256:398aec9eefccb7bc8999971aac3e7387f38e6fe48379bc82d118a6b2a737582f`
+- Scanned: 2026-12-31 09:53 UTC
+- Source commit: `ad9ce98474a915bd51905a1eb99cd60c62163b2b`
+- Artifact: `sha256:1453136b020e1b384025cb00cf963b040cc2a89280c95d6e7089072f8c3118bd`
 - Scanner: govulncheck (binary mode)
 
 CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 0
@@ -36,7 +36,7 @@ No vulnerabilities reported.
     "modules": [
       {
         "path": "github.com/nmaguiar/ntwire",
-        "version": "v0.0.0-20261229100321-de8f2bf1d1f5"
+        "version": "v0.0.0-20261230233448-ad9ce98474a9"
       },
       {
         "path": "github.com/coder/websocket",
