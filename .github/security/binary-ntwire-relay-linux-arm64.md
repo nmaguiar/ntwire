@@ -1,8 +1,8 @@
 # binary-ntwire-relay-linux-arm64 — linux/arm64
 
-- Scanned: 2026-12-31 09:53 UTC
-- Source commit: `ad9ce98474a915bd51905a1eb99cd60c62163b2b`
-- Artifact: `sha256:1235d7900c4190631bef8e40fbf14fef18ab206a2fc2391a62d574e6ee9bd4f9`
+- Scanned: 2027-01-01 10:14 UTC
+- Source commit: `d2787224cd0d2f31508eea88bfb666294fc83d77`
+- Artifact: `sha256:fc95806ac92a80ed5cd7ff4e328df91a328eb253e8f6776f3b4b49cf8c35339c`
 - Scanner: govulncheck (binary mode)
 
 CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 0
@@ -36,7 +36,7 @@ No vulnerabilities reported.
     "modules": [
       {
         "path": "github.com/nmaguiar/ntwire",
-        "version": "v0.0.0-20261230233448-ad9ce98474a9"
+        "version": "v0.0.0-20261231095452-d2787224cd0d"
       },
       {
         "path": "github.com/coder/websocket",
