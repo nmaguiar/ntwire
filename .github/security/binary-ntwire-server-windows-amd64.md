@@ -1,8 +1,8 @@
 # binary-ntwire-server-windows-amd64 — windows/amd64
 
-- Scanned: 2027-01-01 10:14 UTC
-- Source commit: `d2787224cd0d2f31508eea88bfb666294fc83d77`
-- Artifact: `sha256:24453f52990548ba2c2cce0f77dcba402622fbb549bc687518d16596d71fcebe`
+- Scanned: 2027-01-02 09:36 UTC
+- Source commit: `0524185ebff6fa550645e3c05e248645726f78c2`
+- Artifact: `sha256:088eeacc4ae6cbba1bafcd4f58f273ca1d8ed3d0d069cd2a5d74476ee6abac6c`
 - Scanner: govulncheck (binary mode)
 
 CRITICAL: 0 | HIGH: 0 | MEDIUM: 0 | LOW: 0 | UNKNOWN: 0
@@ -36,7 +36,7 @@ No vulnerabilities reported.
     "modules": [
       {
         "path": "github.com/nmaguiar/ntwire",
-        "version": "v0.0.0-20261231095452-d2787224cd0d"
+        "version": "v0.0.0-20270101101650-0524185ebff6"
       },
       {
         "path": "github.com/coder/websocket",
